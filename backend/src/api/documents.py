@@ -4,13 +4,13 @@ import shutil
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 
 from src.db.firestore_client import FirestoreClient, get_firestore_client
-from src.models.document import Document, DocumentStatus
+from src.models.document import Document, DocumentStatus, Extraction, ExtractionField
 from src.services.processing import ProcessingService
 
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
@@ -282,4 +282,247 @@ async def get_document_status(
         "created_at": document.created_at,
         "updated_at": document.updated_at,
         "error_message": document.error_message,
+    }
+
+
+# List and detail endpoints
+
+class DocumentListItem(BaseModel):
+    """Document item in list response."""
+    document_id: str = Field(description="Unique document ID")
+    filename: str = Field(description="Original filename")
+    status: str = Field(description="Processing status")
+    file_size: Optional[int] = Field(default=None, description="File size in bytes")
+    page_count: Optional[int] = Field(default=None, description="Number of pages")
+    created_at: datetime = Field(description="Upload timestamp")
+    updated_at: datetime = Field(description="Last update timestamp")
+
+
+class DocumentListResponse(BaseModel):
+    """Paginated list of documents."""
+    items: List[DocumentListItem] = Field(description="List of documents")
+    total: int = Field(description="Total number of documents matching filter")
+    page: int = Field(description="Current page number")
+    page_size: int = Field(description="Items per page")
+
+
+class DocumentDetailResponse(BaseModel):
+    """Full document details response."""
+    document_id: str = Field(description="Unique document ID")
+    filename: str = Field(description="Original filename")
+    content_type: str = Field(description="MIME type of the document")
+    status: str = Field(description="Processing status")
+    file_size: Optional[int] = Field(default=None, description="File size in bytes")
+    page_count: Optional[int] = Field(default=None, description="Number of pages")
+    error_message: Optional[str] = Field(default=None, description="Error message if failed")
+    created_at: datetime = Field(description="Upload timestamp")
+    updated_at: datetime = Field(description="Last update timestamp")
+
+
+class ExtractionFieldResponse(BaseModel):
+    """Extraction field with source mapping."""
+    field_name: str = Field(description="Name of the field")
+    field_value: str = Field(description="Extracted value")
+    confidence: float = Field(description="Confidence score (0-1)")
+    source_page: Optional[int] = Field(default=None, description="Page number in source document")
+    source_bbox: Optional[dict[str, float]] = Field(default=None, description="Bounding box coordinates")
+    verified: bool = Field(default=False, description="Whether value was verified")
+    verified_by: Optional[str] = Field(default=None, description="User who verified")
+    verified_at: Optional[datetime] = Field(default=None, description="Verification timestamp")
+
+
+class DocumentExtractionResponse(BaseModel):
+    """Full extraction response for a document."""
+    document_id: str = Field(description="Document ID")
+    extraction_id: Optional[str] = Field(default=None, description="Extraction ID")
+    status: str = Field(description="Extraction status")
+    overall_confidence: float = Field(default=0.0, description="Overall confidence score")
+    confidence_scores: dict[str, float] = Field(default_factory=dict, description="Confidence per category")
+    extracted_at: Optional[datetime] = Field(default=None, description="Extraction completion timestamp")
+    fields: List[ExtractionFieldResponse] = Field(default_factory=list, description="Extracted fields")
+
+
+@router.get(
+    "",
+    response_model=DocumentListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List documents",
+    description="Get a paginated list of documents with optional status filtering.",
+)
+async def list_documents(
+    page: int = 1,
+    page_size: int = 20,
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    db: FirestoreClient = Depends(get_firestore_client),
+) -> dict[str, Any]:
+    """List documents with pagination and optional status filter.
+    
+    Args:
+        page: Page number (1-indexed)
+        page_size: Number of items per page (default 20, max 100)
+        status_filter: Optional filter by document status
+        db: The Firestore client
+        
+    Returns:
+        Paginated list of documents
+    """
+    # Validate pagination parameters
+    if page < 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Page number must be >= 1",
+        )
+    if page_size < 1 or page_size > 100:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Page size must be between 1 and 100",
+        )
+    
+    # Calculate offset
+    offset = (page - 1) * page_size
+    
+    # Get total count
+    total = db.count_documents(status=status_filter)
+    
+    # Get paginated documents
+    documents = db.list_documents(status=status_filter, limit=page_size, offset=offset)
+    
+    # Build response items
+    items = [
+        DocumentListItem(
+            document_id=doc.id or "",
+            filename=doc.filename,
+            status=doc.status,
+            file_size=doc.file_size,
+            page_count=doc.page_count,
+            created_at=doc.created_at,
+            updated_at=doc.updated_at,
+        )
+        for doc in documents
+    ]
+    
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@router.get(
+    "/{document_id}",
+    response_model=DocumentDetailResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get document details",
+    description="Get detailed information about a specific document.",
+)
+async def get_document_detail(
+    document_id: str,
+    db: FirestoreClient = Depends(get_firestore_client),
+) -> dict[str, Any]:
+    """Get document details.
+    
+    Args:
+        document_id: Document ID to retrieve
+        db: The Firestore client
+        
+    Returns:
+        Document detail response
+        
+    Raises:
+        HTTPException: If document not found
+    """
+    # Get document
+    document = db.get_document(document_id)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document not found: {document_id}",
+        )
+    
+    return {
+        "document_id": document_id,
+        "filename": document.filename,
+        "content_type": document.content_type,
+        "status": document.status,
+        "file_size": document.file_size,
+        "page_count": document.page_count,
+        "error_message": document.error_message,
+        "created_at": document.created_at,
+        "updated_at": document.updated_at,
+    }
+
+
+@router.get(
+    "/{document_id}/extraction",
+    response_model=DocumentExtractionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get document extraction",
+    description="Get the full extraction data with all fields and source mappings for a document.",
+)
+async def get_document_extraction(
+    document_id: str,
+    db: FirestoreClient = Depends(get_firestore_client),
+) -> dict[str, Any]:
+    """Get document extraction with all fields and source mappings.
+    
+    Args:
+        document_id: Document ID to retrieve extraction for
+        db: The Firestore client
+        
+    Returns:
+        Document extraction response with fields
+        
+    Raises:
+        HTTPException: If document not found
+    """
+    # Verify document exists
+    document = db.get_document(document_id)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document not found: {document_id}",
+        )
+    
+    # Get extraction for document
+    extraction = db.get_extraction_by_document(document_id)
+    
+    if not extraction:
+        # Return empty extraction response
+        return {
+            "document_id": document_id,
+            "extraction_id": None,
+            "status": "pending",
+            "overall_confidence": 0.0,
+            "confidence_scores": {},
+            "extracted_at": None,
+            "fields": [],
+        }
+    
+    # Get extraction fields
+    fields = db.list_extraction_fields(extraction.id or "")
+    
+    # Build field responses
+    field_responses = [
+        ExtractionFieldResponse(
+            field_name=field.field_name,
+            field_value=field.field_value,
+            confidence=field.confidence,
+            source_page=field.source_page,
+            source_bbox=field.source_bbox.to_dict() if field.source_bbox else None,
+            verified=field.verified,
+            verified_by=field.verified_by,
+            verified_at=field.verified_at,
+        )
+        for field in fields
+    ]
+    
+    return {
+        "document_id": document_id,
+        "extraction_id": extraction.id,
+        "status": extraction.status,
+        "overall_confidence": extraction.overall_confidence,
+        "confidence_scores": extraction.confidence_scores,
+        "extracted_at": extraction.extracted_at,
+        "fields": field_responses,
     }

@@ -6,8 +6,8 @@ from datetime import datetime
 from functools import lru_cache
 
 from google.cloud import firestore  # type: ignore[import-untyped]
-from google.oauth2 import service_account  # type: ignore[import-untyped]
-from google.auth import credentials as auth_credentials  # type: ignore[import-untyped]
+from google.oauth2 import service_account
+from google.auth import credentials as auth_credentials
 
 from src.models.document import Document, Extraction, ExtractionField
 
@@ -186,9 +186,9 @@ class FirestoreClient:
         return True
     
     def list_documents(
-        self, status: Optional[str] = None, limit: int = 100
+        self, status: Optional[str] = None, limit: int = 100, offset: int = 0
     ) -> List[Document]:
-        """List documents, optionally filtered by status."""
+        """List documents, optionally filtered by status with pagination."""
         query = self.client.collection(self.COLLECTION_DOCUMENTS).order_by(
             "created_at", direction=firestore.Query.DESCENDING
         ).limit(limit)
@@ -196,8 +196,20 @@ class FirestoreClient:
         if status:
             query = query.where("status", "==", status)
         
+        if offset > 0:
+            query = query.offset(offset)
+        
         docs = query.stream()
         return [Document.from_firestore_dict(d.id, d.to_dict()) for d in docs]
+    
+    def count_documents(self, status: Optional[str] = None) -> int:
+        """Count total documents, optionally filtered by status."""
+        query = self.client.collection(self.COLLECTION_DOCUMENTS)
+        
+        if status:
+            query = query.where("status", "==", status)
+        
+        return len(list(query.stream()))
     
     # Extraction CRUD operations
     

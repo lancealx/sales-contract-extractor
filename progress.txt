@@ -15,6 +15,8 @@ Started: 2026-02-09
 - pytesseract.image_to_data() provides bounding boxes and confidence scores
 - OCR results saved as JSON with document_id for retrieval
 - Mock external libraries (pytesseract, pdf2image) for fast unit tests
+- Use FastAPI BackgroundTasks for async processing
+- Patch Path.exists() in tests that check file existence
 
 ---
 
@@ -171,5 +173,31 @@ Started: 2026-02-09
   - Batch operations in Firestore for creating multiple extraction fields efficiently
   - Confidence calculation can be done per-field and aggregated by category
   - Fallback mechanisms needed when exact value matches fail in source mapping
+
+---
+
+## 2026-02-10 08:42 - US-006: Document processing orchestration endpoint
+- **What was implemented:**
+  - Added new document statuses: PROCESSING_OCR, EXTRACTING, COMPLETED
+  - Added error_message field to Document model for storing failure details
+  - Created ProcessingService in src/services/processing.py to orchestrate the pipeline
+  - Created POST /api/v1/documents/{document_id}/process endpoint with FastAPI BackgroundTasks
+  - Created GET /api/v1/documents/{document_id}/status endpoint for polling
+  - Added update_document_fields() method to FirestoreClient for partial updates
+  - Status workflow: pending/uploaded -> processing_ocr -> ocr_complete -> extracting -> completed
+  - Errors caught and stored with 'failed' status and error_message field
+- **Files changed:**
+  - backend/src/models/document.py (new statuses, error_message field)
+  - backend/src/db/firestore_client.py (update_document_fields method)
+  - backend/src/services/processing.py (new service, 109 lines)
+  - backend/src/services/__init__.py (exports)
+  - backend/src/api/documents.py (process and status endpoints)
+  - backend/tests/test_processing_orchestration.py (18 comprehensive tests)
+- **Learnings:**
+  - FastAPI BackgroundTasks is the clean way to run async processing after returning HTTP response
+  - Use pytest.approx() or manual assertion on individual fields for datetime comparisons
+  - When mocking Path.exists(), use patch.object(Path, 'exists', return_value=True)
+  - Processing pipeline can be resumed from OCR_COMPLETE state (skip OCR, do extraction only)
+  - Always validate file existence before processing in orchestration layer
 
 ---
