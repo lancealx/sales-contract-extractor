@@ -1,0 +1,31 @@
+# Cloud Build configuration for CI/CD
+steps:
+  # Build the container image
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-t', 'gcr.io/$PROJECT_ID/sales-contract-extractor:$SHORT_SHA', '.']
+    
+  # Push the container image
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/sales-contract-extractor:$SHORT_SHA']
+    
+  # Deploy to Cloud Run
+  - name: 'gcr.io/cloud-builders/gcloud'
+    args:
+      - 'run'
+      - 'deploy'
+      - 'sales-contract-extractor'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/sales-contract-extractor:$SHORT_SHA'
+      - '--region'
+      - 'us-central1'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+      - '--set-env-vars'
+      - 'GCP_PROJECT_ID=$PROJECT_ID'
+
+images:
+  - 'gcr.io/$PROJECT_ID/sales-contract-extractor:$SHORT_SHA'
+
+options:
+  logging: CLOUD_LOGGING_ONLY

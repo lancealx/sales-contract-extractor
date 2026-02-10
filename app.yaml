@@ -1,0 +1,41 @@
+# Cloud Run deployment configuration
+service: sales-contract-extractor
+runtime: python311
+
+# Environment variables
+env_variables:
+  GCP_PROJECT_ID: ""
+  GCP_STORAGE_BUCKET: ""
+  FIRESTORE_COLLECTION: "contracts"
+  LANGEXTRACT_API_KEY: ""
+
+# Service scaling
+automatic_scaling:
+  min_instances: 0
+  max_instances: 10
+  target_cpu_utilization: 0.65
+  target_throughput_utilization: 0.6
+
+# Resource allocation
+resources:
+  cpu: 2
+  memory_gb: 4
+  disk_size_gb: 10
+
+# Health checks
+liveness_check:
+  path: "/health"
+  check_interval_sec: 30
+  timeout_sec: 4
+  failure_threshold: 3
+  success_threshold: 1
+
+readiness_check:
+  path: "/health"
+  check_interval_sec: 5
+  timeout_sec: 4
+  failure_threshold: 3
+  success_threshold: 1
+
+# Ingress
+ingress: all
