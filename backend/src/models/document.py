@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class DocumentStatus(str, Enum):
     """Status of a document in the processing pipeline."""
+    PENDING = "pending"
     UPLOADED = "uploaded"
     PROCESSING = "processing"
     EXTRACTED = "extracted"

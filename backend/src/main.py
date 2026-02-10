@@ -8,6 +8,7 @@ from .config.settings import Settings
 from .ocr.processor import OCRProcessor
 from .extractor.contract_extractor import ContractExtractor
 from .models.contract import Contract, ExtractionResult
+from .api.documents import router as documents_router
 
 logger = structlog.get_logger()
 settings = Settings()
@@ -25,6 +26,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Include API routers
+app.include_router(documents_router, prefix="/api")
 
 ocr_processor = OCRProcessor()
 contract_extractor = ContractExtractor()
