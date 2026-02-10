@@ -201,3 +201,33 @@ Started: 2026-02-09
   - Always validate file existence before processing in orchestration layer
 
 ---
+
+## 2026-02-10 09:42 - US-007: Document list and detail API endpoints
+- **What was implemented:**
+  - GET /api/v1/documents endpoint with pagination and status filtering
+    - Pagination with page/page_size parameters (page >= 1, 1 <= page_size <= 100)
+    - Optional status filter via query parameter
+    - Response includes total count, current page, page size, and document items
+    - Items include document_id, filename, status, file_size, page_count, timestamps
+  - GET /api/v1/documents/{document_id} endpoint for document details
+    - Returns full document metadata including content_type, storage_path
+    - Includes error_message field for failed documents
+    - Returns 404 for non-existent document_id
+  - GET /api/v1/documents/{document_id}/extraction endpoint for extraction data
+    - Returns extraction metadata (status, overall_confidence, confidence_scores)
+    - Full list of extraction fields with value, confidence, source_page, source_bbox
+    - Verified field tracking (verified, verified_by, verified_at)
+    - Returns pending status with empty fields if no extraction exists yet
+  - Added count_documents() method to FirestoreClient for pagination total
+  - Added offset parameter to list_documents() for pagination support
+- **Files changed:**
+  - backend/src/api/documents.py (added list, detail, extraction endpoints with response models)
+  - backend/src/db/firestore_client.py (count_documents method, pagination in list_documents)
+  - backend/tests/test_document_list_detail.py (new, 17 comprehensive tests)
+- **Learnings:**
+  - Pydantic response models provide clear API documentation and validation
+  - FastAPI's Query(alias="status") allows nice query parameter names while keeping pythonic variable names
+  - Pagination pattern: validate params, calculate offset, get count, get items, return structured response
+  - Returning pending status with empty fields is cleaner than 404 for extraction not ready yet
+
+---
