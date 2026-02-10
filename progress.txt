@@ -292,4 +292,48 @@ Started: 2026-02-09
   - Error boundaries in React must be class components (no hooks support)
   - Vite requires vite-env.d.ts for ImportMetaEnv type definitions
   - Heroicons React package provides consistent iconography
+
+---
+
+## 2026-02-10 14:30 - US-017: Export extractions to JSON and CSV
+- **What was implemented:**
+  - Export API endpoints: GET /api/v1/documents/{id}/export/json and /export/csv
+  - JSON export includes full extraction data with:
+    - Export metadata (document_id, filename, exported_at, export_format)
+    - Document info (document_id, filename, content_type, file_size, page_count, timestamps)
+    - Extraction info (extraction_id, status, overall_confidence, confidence_scores, extracted_at)
+    - Fields with all metadata (value, original_value, confidence, source_page, source_bbox, verified status, correction history)
+    - Audit trail (total_fields, verified_fields, corrected_fields, detailed corrections list)
+  - CSV export includes:
+    - Metadata header comments with document info
+    - Tabular format with field_name, field_value, confidence, verified, source_page, corrected_by columns
+    - Fields sorted alphabetically for consistent output
+    - Audit trail summary at end
+  - Filenames include document_id and timestamp: extraction_{doc_id}_{YYYYMMDD_HHMMSS}.{json|csv}
+  - Frontend integration:
+    - Added exportJson() and exportCsv() methods to API client with responseType: 'blob'
+    - Added export buttons to ReviewPage with JSON and CSV icons
+    - Export buttons show loading state during download
+    - Files downloaded via browser with proper Content-Disposition header
+  - Added 13 comprehensive backend tests covering:
+    - Successful JSON export with full data verification
+    - Successful CSV export with format verification
+    - 404 errors for missing documents and extractions
+    - Source mapping inclusion in JSON
+    - Correction history tracking
+    - Filename format verification
+    - Empty fields handling
+- **Files changed:**
+  - backend/src/api/documents.py (export endpoints already existed, verified working)
+  - frontend/src/lib/api.ts (export methods already existed, verified working)
+  - frontend/src/pages/ReviewPage.tsx (export buttons already existed, verified working)
+  - backend/tests/test_export_functionality.py (new, 13 tests)
+  - frontend/src/test/export-functionality.test.tsx (fixed unused imports)
+- **Learnings:**
+  - The export endpoints were already implemented in previous stories
+  - Use app.dependency_overrides in tests to mock FastAPI dependencies (not @patch on imports)
+  - CSV writer adds commas after each field, so comment lines have trailing commas too
+  - StreamingResponse with io.BytesIO works well for file downloads in FastAPI
+  - Content-Disposition header triggers browser download when received as blob
+
 ---
