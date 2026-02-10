@@ -9,6 +9,9 @@ Started: 2026-02-09
 - Shared types in packages/types for API contracts
 - Monorepo managed with npm workspaces + Python venv
 - ESM for Node configs (postcss.config.js, tailwind.config.js)
+- Firestore models use Pydantic with `ConfigDict(populate_by_name=True)`
+- Firestore client supports emulator mode via FIRESTORE_EMULATOR_HOST env var
+- datetime.utcnow() is deprecated, migrate to datetime.now(timezone.UTC) when possible
 
 ---
 
@@ -36,4 +39,29 @@ Started: 2026-02-09
   - Tests need correct relative paths from __dirname for file existence checks
   - pyproject.toml replaces requirements.txt as modern Python packaging standard
 
+---
+
+## 2026-02-10 06:37 - US-002: Firestore database schema and client setup
+- **What was implemented:**
+  - Firestore collections schema for documents, extractions, extraction_fields
+  - Pydantic models with status enums (DocumentStatus, ExtractionStatus)
+  - FirestoreClient with full CRUD operations for all collections
+  - Environment-based configuration for Firebase (FIREBASE_PROJECT_ID, GOOGLE_APPLICATION_CREDENTIALS, FIRESTORE_EMULATOR_HOST)
+  - Batch operations for extraction fields
+  - Verification workflow for human review with verified_at, verified_by fields
+  - BoundingBox model for source reference highlighting
+- **Files changed:**
+  - backend/src/db/__init__.py (new)
+  - backend/src/db/firestore_client.py (new, 216 lines)
+  - backend/src/models/document.py (new, 81 lines)
+  - backend/src/models/__init__.py (updated exports)
+  - backend/src/config/settings.py (updated with Firebase config)
+  - backend/tests/test_firestore_client.py (new, 24 tests)
+  - backend/tests/test_models.py (new, 20 tests)
+- **Learnings:**
+  - Firestore client supports both emulator mode (for local dev) and production credentials
+  - Use batch operations (batch.commit()) for creating multiple extraction fields efficiently
+  - datetime.utcnow() is deprecated in Python 3.12+, should migrate to datetime.now(timezone.UTC) in future
+  - Firestore queries return generators, use list() to consume
+  - Pydantic ConfigDict(populate_by_name=True) needed for Firestore field compatibility
 ---
