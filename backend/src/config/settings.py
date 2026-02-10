@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     GCP_STORAGE_BUCKET: str = os.getenv("GCP_STORAGE_BUCKET", "")
     FIRESTORE_COLLECTION: str = os.getenv("FIRESTORE_COLLECTION", "contracts")
     
+    # Firebase Configuration
+    FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "")
+    GOOGLE_APPLICATION_CREDENTIALS: str = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+    FIRESTORE_EMULATOR_HOST: str = os.getenv("FIRESTORE_EMULATOR_HOST", "")
+    
     # OCR Configuration
     TESSERACT_CMD: str = os.getenv("TESSERACT_CMD", "tesseract")
     OCR_DPI: int = int(os.getenv("OCR_DPI", "300"))

@@ -8,5 +8,32 @@ Started: 2026-02-09
 - Frontend: React 18, TypeScript, Vite, Tailwind CSS
 - Shared types in packages/types for API contracts
 - Monorepo managed with npm workspaces + Python venv
+- ESM for Node configs (postcss.config.js, tailwind.config.js)
+
+---
+
+## 2026-02-09 22:29 - US-001: Project scaffolding and monorepo setup
+- What was implemented:
+  - Backend pyproject.toml with FastAPI, uvicorn, pytest dependencies
+  - Converted frontend from Create React App to Vite + React 18 + TypeScript
+  - Created shared types package with Contract, Party, Property interfaces
+  - Updated root package.json with npm workspaces
+  - Added project structure validation tests (10 Python + 11 TypeScript tests)
+  - Updated README with complete setup instructions
+  - Added .env.example with all required environment variables
+  - Fixed TypeScript unused variable errors in existing components
+- Files changed:
+  - backend/pyproject.toml (new)
+  - backend/tests/test_project_structure.py (new)
+  - frontend/vite.config.ts (new)
+  - frontend/index.html (new)
+  - frontend/package.json
+  - frontend/tsconfig.json
+  - packages/types/* (new)
+  - README.md, .env.example, package.json
+- **Learnings:** 
+  - Vite requires ESM config files when package.json has "type": "module"
+  - Tests need correct relative paths from __dirname for file existence checks
+  - pyproject.toml replaces requirements.txt as modern Python packaging standard
 
 ---
