@@ -138,3 +138,38 @@ Started: 2026-02-09
   - mypy import-untyped errors can be suppressed with # type: ignore[import-untyped]
 
 ---
+
+## 2026-02-10 08:27 - US-005: LangExtract integration for field extraction
+- **What was implemented:**
+  - Created ExtractionSchema with 30 real estate contract fields
+    - Party fields: buyer_name, seller_name, listing_agent_name, buyer_agent_name, title_company, lender_name
+    - Property fields: address, city, state, zip, parcel_number, legal_description
+    - Financial fields: purchase_price, earnest_money, down_payment, financing_amount, closing_costs
+    - Date fields: contract_date, closing_date, possession_date, inspection_deadline, financing_deadline
+    - Contingency fields: inspection, financing, appraisal, sale_of_home days
+    - Additional fields: property_type, financing_type, inclusions, exclusions
+  - Implemented ExtractionService with LangExtract integration
+    - Processes OCR output through LangExtract with schema-based extraction
+    - Maps extracted values to source OCR blocks for bounding box coordinates
+    - Creates Extraction and ExtractionField records in Firestore
+    - Calculates confidence scores by category (parties, property, financial, dates, contingencies)
+    - Updates document status to 'extracted' upon completion
+  - Added SourceMapping utility for coordinate mapping
+    - Builds full text index from OCR blocks with position tracking
+    - Maps extracted values back to source page/bounding boxes for verification
+    - Provides fallback to first block for unmatched values
+  - Created comprehensive test suite (31 tests, all passing)
+- **Files changed:**
+  - backend/src/extractor/schema.py (new, 30 field definitions)
+  - backend/src/extractor/service.py (new, extraction service with 160 lines)
+  - backend/src/extractor/__init__.py (updated exports)
+  - backend/src/extractor/contract_extractor.py (fixed type annotation)
+  - backend/tests/test_extraction_service.py (new, 31 tests)
+- **Learnings:**
+  - LangExtract processes OCR text and returns structured extraction matching schema
+  - Source mapping requires building a text index to map values back to OCR blocks
+  - Batch operations in Firestore for creating multiple extraction fields efficiently
+  - Confidence calculation can be done per-field and aggregated by category
+  - Fallback mechanisms needed when exact value matches fail in source mapping
+
+---
