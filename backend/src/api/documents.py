@@ -4,13 +4,14 @@ import shutil
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
 from src.db.firestore_client import FirestoreClient, get_firestore_client
 from src.models.document import Document, DocumentStatus
+from src.services.processing import ProcessingService
 
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
 
@@ -164,4 +165,121 @@ async def upload_document(
         "status": document.status,
         "upload_timestamp": upload_timestamp,
         "file_size": file_size,
+    }
+
+
+# Processing endpoints
+
+class ProcessDocumentResponse(BaseModel):
+    """Response model for document processing request."""
+    document_id: str = Field(description="Document ID")
+    status: str = Field(description="Current processing status")
+    message: str = Field(description="Status message")
+
+
+class DocumentStatusResponse(BaseModel):
+    """Response model for document status."""
+    document_id: str = Field(description="Document ID")
+    status: str = Field(description="Current processing status")
+    filename: str = Field(description="Original filename")
+    created_at: datetime = Field(description="Upload timestamp")
+    updated_at: datetime = Field(description="Last update timestamp")
+    error_message: Optional[str] = Field(default=None, description="Error message if failed")
+
+
+@router.post(
+    "/{document_id}/process",
+    response_model=ProcessDocumentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Process a document",
+    description="Trigger async processing of a document through OCR and extraction pipeline.",
+)
+async def process_document(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    db: FirestoreClient = Depends(get_firestore_client),
+) -> dict[str, Any]:
+    """Trigger document processing.
+    
+    Args:
+        document_id: Document ID to process
+        background_tasks: FastAPI background tasks
+        db: The Firestore client
+        
+    Returns:
+        Processing initiation response
+        
+    Raises:
+        HTTPException: If document not found or invalid status
+    """
+    # Get document
+    document = db.get_document(document_id)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document not found: {document_id}",
+        )
+    
+    # Validate document can be processed
+    valid_statuses = [
+        DocumentStatus.PENDING,
+        DocumentStatus.UPLOADED,
+        DocumentStatus.FAILED,  # Allow retry of failed documents
+    ]
+    if document.status not in valid_statuses and document.status != DocumentStatus.OCR_COMPLETE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Document has invalid status for processing: {document.status}. "
+                   f"Valid statuses: pending, uploaded, failed, ocr_complete",
+        )
+    
+    # Add processing task to background
+    processing_service = ProcessingService(firestore_client=db)
+    background_tasks.add_task(processing_service.process_document, document_id)
+    
+    return {
+        "document_id": document_id,
+        "status": DocumentStatus.PROCESSING_OCR if document.status != DocumentStatus.OCR_COMPLETE else DocumentStatus.EXTRACTING,
+        "message": "Document processing started",
+    }
+
+
+@router.get(
+    "/{document_id}/status",
+    response_model=DocumentStatusResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get document status",
+    description="Get the current processing status of a document.",
+)
+async def get_document_status(
+    document_id: str,
+    db: FirestoreClient = Depends(get_firestore_client),
+) -> dict[str, Any]:
+    """Get document processing status.
+    
+    Args:
+        document_id: Document ID to check
+        db: The Firestore client
+        
+    Returns:
+        Document status response
+        
+    Raises:
+        HTTPException: If document not found
+    """
+    # Get document
+    document = db.get_document(document_id)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document not found: {document_id}",
+        )
+    
+    return {
+        "document_id": document_id,
+        "status": document.status,
+        "filename": document.filename,
+        "created_at": document.created_at,
+        "updated_at": document.updated_at,
+        "error_message": document.error_message,
     }

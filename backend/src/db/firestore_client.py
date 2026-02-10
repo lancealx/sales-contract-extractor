@@ -136,6 +136,20 @@ class FirestoreClient:
         logger.debug(f"Updated document {doc.id}")
         return doc
     
+    def update_document_fields(self, doc_id: str, updates: Dict[str, Any]) -> None:
+        """Update specific fields of a document.
+        
+        Args:
+            doc_id: Document ID
+            updates: Dictionary of fields to update
+        """
+        if "updated_at" not in updates:
+            updates["updated_at"] = datetime.utcnow()
+        
+        doc_ref = self.client.collection(self.COLLECTION_DOCUMENTS).document(doc_id)
+        doc_ref.update(updates)
+        logger.debug(f"Updated document {doc_id} fields: {list(updates.keys())}")
+    
     def update_document_status(
         self, doc_id: str, status: str, error_message: Optional[str] = None
     ) -> None:

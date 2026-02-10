@@ -10,8 +10,11 @@ class DocumentStatus(str, Enum):
     PENDING = "pending"
     UPLOADED = "uploaded"
     PROCESSING = "processing"
+    PROCESSING_OCR = "processing_ocr"
     OCR_COMPLETE = "ocr_complete"
+    EXTRACTING = "extracting"
     EXTRACTED = "extracted"
+    COMPLETED = "completed"
     FAILED = "failed"
 
 
@@ -53,12 +56,13 @@ class Document(BaseModel):
     status: DocumentStatus = Field(default=DocumentStatus.UPLOADED, description="Processing status")
     file_size: Optional[int] = Field(default=None, description="File size in bytes")
     page_count: Optional[int] = Field(default=None, description="Number of pages")
+    error_message: Optional[str] = Field(default=None, description="Error message if processing failed")
     created_at: datetime = Field(default_factory=datetime.utcnow, description="Upload timestamp")
     updated_at: datetime = Field(default_factory=datetime.utcnow, description="Last update timestamp")
     
     def to_firestore_dict(self) -> Dict[str, Any]:
         """Convert to Firestore-compatible dictionary."""
-        return {
+        result: Dict[str, Any] = {
             "filename": self.filename,
             "content_type": self.content_type,
             "storage_path": self.storage_path,
@@ -68,6 +72,9 @@ class Document(BaseModel):
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
+        if self.error_message:
+            result["error_message"] = self.error_message
+        return result
     
     @classmethod
     def from_firestore_dict(cls, doc_id: str, data: Dict[str, Any]) -> "Document":
@@ -80,6 +87,7 @@ class Document(BaseModel):
             status=DocumentStatus(data.get("status", "uploaded")),
             file_size=data.get("file_size"),
             page_count=data.get("page_count"),
+            error_message=data.get("error_message"),
             created_at=data.get("created_at", datetime.utcnow()),
             updated_at=data.get("updated_at", datetime.utcnow()),
         )
