@@ -117,3 +117,24 @@ Started: 2026-02-09
   - Type: ignore comments needed for libraries without type stubs
 
 ---
+
+## 2026-02-10 07:17 - US-004: Fix OCRProcessor.process method (retry)
+- **What was fixed:**
+  - Added missing `process()` method to OCRProcessor that main.py was calling
+  - The method handles both PDFs and images, returns extracted text string
+  - Fixed type annotations on main.py endpoints (added return types)
+  - Fixed `file.filename` None handling with fallback to 'unknown.pdf'
+  - Added type: ignore comments for untyped third-party imports (langextract, google.cloud)
+  - Fixed `__init__` return type annotation in contract_extractor.py
+- **Files changed:**
+  - backend/src/ocr/processor.py (added process method)
+  - backend/src/main.py (fixed type annotations, None handling)
+  - backend/src/extractor/contract_extractor.py (added type: ignore, return type)
+  - backend/src/db/firestore_client.py (added type: ignore comments)
+- **Learnings:**
+  - Always verify that methods called in main.py actually exist on the class
+  - FastAPI endpoints should have explicit return type annotations
+  - UploadFile.filename can be None, needs fallback handling
+  - mypy import-untyped errors can be suppressed with # type: ignore[import-untyped]
+
+---

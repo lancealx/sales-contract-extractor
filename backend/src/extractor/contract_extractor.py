@@ -58,7 +58,7 @@ class ContractExtractor:
     }
     
     def __init__(self) -> None:
-        self.confidence_scores = []
+        self.confidence_scores: List[float] = []
     
     async def extract(self, text: str) -> Contract:
         """
