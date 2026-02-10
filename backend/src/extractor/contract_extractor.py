@@ -1,4 +1,4 @@
-from langextract import extract
+from langextract import extract  # type: ignore[import-untyped]
 from typing import List, Optional
 import structlog
 from datetime import datetime
@@ -57,7 +57,7 @@ class ContractExtractor:
         "satisfied": "Whether contingency has been satisfied"
     }
     
-    def __init__(self):
+    def __init__(self) -> None:
         self.confidence_scores = []
     
     async def extract(self, text: str) -> Contract:

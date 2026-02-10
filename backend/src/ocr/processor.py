@@ -103,6 +103,40 @@ class OCRProcessor:
             blocks=blocks,
         )
     
+    async def process(self, file_bytes: bytes, filename: str) -> str:
+        """Process a file and return extracted text.
+        
+        This is a convenience method that processes the file and returns
+        just the full text, suitable for the extraction pipeline.
+        
+        Args:
+            file_bytes: Raw file contents
+            filename: Original filename (used to determine file type)
+            
+        Returns:
+            Extracted text from the document
+        """
+        # Generate a temporary document ID for this processing
+        import uuid
+        document_id = f"temp-{uuid.uuid4().hex[:8]}"
+        
+        # Process based on file extension
+        if filename.lower().endswith('.pdf'):
+            ocr_output = await self.process_pdf(file_bytes, document_id)
+        else:
+            # For images, wrap in a single page
+            from PIL import Image
+            import io
+            image = Image.open(io.BytesIO(file_bytes))
+            page = self._process_page(image, 1)
+            ocr_output = OCROutput(
+                document_id=document_id,
+                pages=[page],
+                total_pages=1,
+            )
+        
+        return self.get_full_text(ocr_output)
+    
     def get_full_text(self, ocr_output: OCROutput) -> str:
         """Get full text from OCR output as a single string.
         

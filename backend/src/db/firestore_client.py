@@ -5,9 +5,9 @@ from typing import Optional, List, Dict, Any
 from datetime import datetime
 from functools import lru_cache
 
-from google.cloud import firestore
-from google.oauth2 import service_account
-from google.auth import credentials as auth_credentials
+from google.cloud import firestore  # type: ignore[import-untyped]
+from google.oauth2 import service_account  # type: ignore[import-untyped]
+from google.auth import credentials as auth_credentials  # type: ignore[import-untyped]
 
 from src.models.document import Document, Extraction, ExtractionField
 
