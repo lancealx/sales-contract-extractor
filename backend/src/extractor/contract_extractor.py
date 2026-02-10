@@ -1,4 +1,4 @@
-from langextract import extract  # type: ignore[import-untyped]
+from langextract import extract  # type: ignore[import-not-found]
 from typing import List, Optional
 import structlog
 from datetime import datetime

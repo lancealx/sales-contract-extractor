@@ -360,6 +360,7 @@ class FirestoreClient:
             "verified": True,
             "verified_by": verified_by,
             "verified_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
         }
         
         doc_ref.update(updates)
@@ -367,6 +368,98 @@ class FirestoreClient:
         # Return updated field
         snapshot = doc_ref.get()
         return ExtractionField.from_firestore_dict(snapshot.id, snapshot.to_dict())
+
+    def update_extraction_field_correction(
+        self,
+        field_id: str,
+        new_value: str,
+        corrected_by: str,
+        notes: Optional[str] = None,
+        is_verified: bool = True,
+    ) -> ExtractionField:
+        """Update an extraction field with a correction and audit trail.
+        
+        Args:
+            field_id: The field ID
+            new_value: The corrected value
+            corrected_by: User who made the correction
+            notes: Optional correction notes
+            is_verified: Whether to mark the field as verified
+            
+        Returns:
+            Updated ExtractionField
+        """
+        # Get current field to preserve original value
+        current_field = self.get_extraction_field(field_id)
+        if not current_field:
+            raise ValueError(f"Field not found: {field_id}")
+        
+        doc_ref = self.client.collection(self.COLLECTION_EXTRACTION_FIELDS).document(field_id)
+        
+        # Track original value on first correction
+        updates: Dict[str, Any] = {
+            "field_value": new_value,
+            "corrected_by": corrected_by,
+            "corrected_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+        }
+        
+        # Store original value if not already stored
+        if current_field.original_value is None and current_field.field_value != new_value:
+            updates["original_value"] = current_field.field_value
+        
+        if notes:
+            updates["correction_notes"] = notes
+        
+        if is_verified:
+            updates["verified"] = True
+            updates["verified_by"] = corrected_by
+            updates["verified_at"] = datetime.utcnow()
+        
+        doc_ref.update(updates)
+        logger.debug(f"Updated field {field_id} correction by {corrected_by}")
+        
+        # Return updated field
+        snapshot = doc_ref.get()
+        return ExtractionField.from_firestore_dict(snapshot.id, snapshot.to_dict())
+
+    def batch_update_extraction_fields(
+        self,
+        updates: List[Dict[str, Any]],
+    ) -> List[ExtractionField]:
+        """Update multiple extraction fields in a batch.
+        
+        Args:
+            updates: List of update dicts with keys:
+                - field_id: str (required)
+                - new_value: str (required)
+                - corrected_by: str (required)
+                - notes: Optional[str]
+                - is_verified: bool (default True)
+                
+        Returns:
+            List of updated ExtractionField objects
+        """
+        updated_fields: List[ExtractionField] = []
+        
+        for update in updates:
+            field_id = update["field_id"]
+            new_value = update["new_value"]
+            corrected_by = update["corrected_by"]
+            notes = update.get("notes")
+            is_verified = update.get("is_verified", True)
+            
+            updated_field = self.update_extraction_field_correction(
+                field_id=field_id,
+                new_value=new_value,
+                corrected_by=corrected_by,
+                notes=notes,
+                is_verified=is_verified,
+            )
+            updated_fields.append(updated_field)
+        
+        logger.debug(f"Batch updated {len(updated_fields)} fields")
+        return updated_fields
     
     def delete_extraction_field(self, field_id: str) -> bool:
         """Delete an extraction field."""

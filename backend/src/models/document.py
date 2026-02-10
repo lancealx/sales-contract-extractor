@@ -144,13 +144,18 @@ class ExtractionField(BaseModel):
     extraction_id: str = Field(description="Reference to the parent extraction")
     field_name: str = Field(description="Name of the field (e.g., 'buyer_name')")
     field_value: str = Field(description="Extracted value")
+    original_value: Optional[str] = Field(default=None, description="Original extracted value before corrections")
     confidence: float = Field(default=0.0, ge=0.0, le=1.0, description="Confidence score")
     source_page: Optional[int] = Field(default=None, description="Page number in source document")
     source_bbox: Optional[BoundingBox] = Field(default=None, description="Bounding box in source")
     verified: bool = Field(default=False, description="Whether value was verified by human")
     verified_by: Optional[str] = Field(default=None, description="User who verified")
     verified_at: Optional[datetime] = Field(default=None, description="Verification timestamp")
+    corrected_by: Optional[str] = Field(default=None, description="User who made correction")
+    corrected_at: Optional[datetime] = Field(default=None, description="Correction timestamp")
+    correction_notes: Optional[str] = Field(default=None, description="Notes about the correction")
     created_at: datetime = Field(default_factory=datetime.utcnow, description="Creation timestamp")
+    updated_at: datetime = Field(default_factory=datetime.utcnow, description="Last update timestamp")
     
     def to_firestore_dict(self) -> Dict[str, Any]:
         """Convert to Firestore-compatible dictionary."""
@@ -163,8 +168,14 @@ class ExtractionField(BaseModel):
             "verified": self.verified,
             "verified_by": self.verified_by,
             "verified_at": self.verified_at,
+            "corrected_by": self.corrected_by,
+            "corrected_at": self.corrected_at,
+            "correction_notes": self.correction_notes,
             "created_at": self.created_at,
+            "updated_at": self.updated_at,
         }
+        if self.original_value is not None:
+            result["original_value"] = self.original_value
         if self.source_bbox:
             result["source_bbox"] = self.source_bbox.to_dict()
         return result
@@ -180,13 +191,18 @@ class ExtractionField(BaseModel):
             extraction_id=data.get("extraction_id", ""),
             field_name=data.get("field_name", ""),
             field_value=data.get("field_value", ""),
+            original_value=data.get("original_value"),
             confidence=data.get("confidence", 0.0),
             source_page=data.get("source_page"),
             source_bbox=source_bbox,
             verified=data.get("verified", False),
             verified_by=data.get("verified_by"),
             verified_at=data.get("verified_at"),
+            corrected_by=data.get("corrected_by"),
+            corrected_at=data.get("corrected_at"),
+            correction_notes=data.get("correction_notes"),
             created_at=data.get("created_at", datetime.utcnow()),
+            updated_at=data.get("updated_at", datetime.utcnow()),
         )
 
 

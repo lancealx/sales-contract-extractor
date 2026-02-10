@@ -18,7 +18,7 @@ from src.db.firestore_client import FirestoreClient, get_firestore_client
 
 # Import langextract with fallback for testing
 try:
-    from langextract import extract  # type: ignore[import-untyped]
+    from langextract import extract  # type: ignore[import-not-found]
 except ImportError:
     from src.langextract import extract
 
