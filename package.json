@@ -4,18 +4,24 @@
   "private": true,
   "workspaces": [
     "frontend",
-    "backend"
+    "packages/*"
   ],
   "scripts": {
-    "build": "npm run build:frontend && npm run build:backend",
+    "build": "npm run build:shared && npm run build:frontend",
+    "build:shared": "cd packages/types && npm run build",
     "build:frontend": "cd frontend && npm run build",
-    "build:backend": "cd backend && pip install -r requirements.txt",
-    "test": "npm run test:frontend && npm run test:backend",
-    "test:frontend": "cd frontend && npm test -- --watchAll=false",
-    "test:backend": "cd backend && pytest",
+    "build:backend": "cd backend && pip install -e .",
+    "test": "npm run test:shared && npm run test:frontend && npm run test:backend",
+    "test:shared": "cd packages/types && npm run typecheck",
+    "test:frontend": "cd frontend && npm run test",
+    "test:backend": "cd backend && python -m pytest",
+    "typecheck": "npm run typecheck:shared && npm run typecheck:frontend",
+    "typecheck:shared": "cd packages/types && npm run typecheck",
+    "typecheck:frontend": "cd frontend && npm run typecheck",
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
     "dev:backend": "cd backend && uvicorn src.main:app --reload --port 8000",
-    "dev:frontend": "cd frontend && npm start"
+    "dev:frontend": "cd frontend && npm run dev",
+    "install:all": "npm install && cd backend && pip install -e \".[dev]\""
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

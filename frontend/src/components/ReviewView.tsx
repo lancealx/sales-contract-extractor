@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { ExtractionResult, Contract, FieldHighlight } from '../types/contract';
@@ -16,7 +16,7 @@ const ReviewView: React.FC<ReviewViewProps> = ({ result }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editedContract, setEditedContract] = useState<Contract | undefined>(result?.contract);
   const [selectedField, setSelectedField] = useState<string | null>(null);
-  const [highlights, setHighlights] = useState<FieldHighlight[]>([]);
+  const [highlights] = useState<FieldHighlight[]>([]);
 
   if (!result || !result.contract) {
     return (
@@ -46,7 +46,7 @@ const ReviewView: React.FC<ReviewViewProps> = ({ result }) => {
     }
   };
 
-  const handleFieldClick = (fieldName: string, value: string) => {
+  const handleFieldClick = (fieldName: string, _value: string) => {
     setSelectedField(fieldName);
     // Find highlight for this field if available
     const highlight = highlights.find(h => h.field === fieldName);

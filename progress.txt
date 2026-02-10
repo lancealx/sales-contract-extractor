@@ -1,0 +1,12 @@
+# Progress Log
+Run: 688b5868-2a68-42ab-86b0-dbb425e7c625
+Task: Sales Contract Document Extraction System
+Started: 2026-02-09
+
+## Codebase Patterns
+- Backend: Python 3.11+, FastAPI, pytest for testing
+- Frontend: React 18, TypeScript, Vite, Tailwind CSS
+- Shared types in packages/types for API contracts
+- Monorepo managed with npm workspaces + Python venv
+
+---

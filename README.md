@@ -1,34 +1,34 @@
 # Sales Contract Extractor
 
-AI-powered document extraction system for real estate sales contracts using Tesseract OCR and LangExtract.
-
-## Architecture
-
-- **Backend**: FastAPI (Python)
-  - Tesseract OCR for document processing
-  - LangExtract for structured data extraction
-  - Firestore for data persistence
-  - Deployed on GCP Cloud Run
-
-- **Frontend**: React + TypeScript
-  - Tailwind CSS for styling
-  - PDF/image upload and preview
-  - Field-by-field verification with click-to-source
+A document extraction system for real estate sales contracts using Tesseract OCR and LangExtract. Built with FastAPI backend, React frontend, and designed for GCP Cloud Run deployment.
 
 ## Features
 
-- Upload PDF or image files of sales contracts
-- Automatic OCR text extraction
-- AI-powered extraction of 20+ fields:
-  - Buyer/seller information
-  - Property details
-  - Purchase price & terms
-  - Key dates & deadlines
-  - Contingencies
-  - Financing details
-- Human review interface with confidence scores
-- Click-to-source verification
-- GCP Cloud Run deployment
+- **OCR Pipeline**: Tesseract OCR for text extraction from PDFs and images
+- **Field Extraction**: LangExtract integration for extracting 20+ contract fields
+- **Human Review**: React frontend with field highlighting and click-to-source verification
+- **Cloud Ready**: GCP Cloud Run deployment with Firestore storage
+
+## Project Structure
+
+```
+sales-contract-extractor/
+├── backend/                 # FastAPI Python backend
+│   ├── src/                # Source code
+│   ├── tests/              # Test suite
+│   ├── pyproject.toml      # Python dependencies & config
+│   └── requirements.txt    # Pinned requirements
+├── frontend/               # React + TypeScript + Vite frontend
+│   ├── src/               # Source code
+│   ├── index.html         # Vite entry point
+│   ├── package.json       # Node dependencies
+│   └── vite.config.ts     # Vite configuration
+├── packages/              # Shared packages
+│   └── types/            # Shared TypeScript definitions
+├── .env.example          # Environment template
+├── .gitignore           # Git ignore rules
+└── README.md            # This file
+```
 
 ## Quick Start
 
@@ -36,48 +36,126 @@ AI-powered document extraction system for real estate sales contracts using Tess
 
 - Python 3.11+
 - Node.js 18+
-- Tesseract OCR installed
-- GCP project (for deployment)
+- Tesseract OCR (for local development)
+- Google Cloud SDK (for deployment)
 
-### Local Development
+### Backend Setup
 
 ```bash
-# Install backend dependencies
+# Create virtual environment
 cd backend
-pip install -r requirements.txt
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
 
-# Install frontend dependencies
-cd ../frontend
+# Install dependencies
+pip install -e ".[dev]"
+
+# Run development server
+uvicorn src.main:app --reload --port 8000
+```
+
+The API will be available at `http://localhost:8000`
+- API docs: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/health`
+
+### Frontend Setup
+
+```bash
+cd frontend
 npm install
 
-# Start both (from root)
+# Run development server
 npm run dev
 ```
 
-### Build
+The frontend will be available at `http://localhost:3000`
+
+### Shared Types
 
 ```bash
+cd packages/types
+npm install
 npm run build
 ```
 
-### Test
+## Development
+
+### Running Tests
 
 ```bash
-npm test
+# Backend tests
+cd backend && pytest
+
+# Frontend tests
+cd frontend && npm test
+
+# All tests
+npm run test
 ```
 
-## Deployment
+### Type Checking
 
 ```bash
-gcloud builds submit --config cloudbuild.yaml
+# Frontend
+cd frontend && npm run typecheck
+
+# Shared types
+cd packages/types && npm run typecheck
+```
+
+### Code Quality
+
+Backend:
+```bash
+cd backend
+black src tests
+ruff check src tests
+mypy src
+```
+
+Frontend:
+```bash
+cd frontend
+npm run lint
+npm run lint:fix
 ```
 
 ## Environment Variables
 
-| Variable | Description |
-|----------|-------------|
-| `GCP_PROJECT_ID` | GCP project ID |
-| `GCP_STORAGE_BUCKET` | GCS bucket for document storage |
-| `FIRESTORE_COLLECTION` | Firestore collection name |
-| `LANGEXTRACT_API_KEY` | LangExtract API key |
-| `TESSERACT_CMD` | Path to Tesseract binary |
+Copy `.env.example` to `.env` and configure:
+
+```bash
+# GCP
+GOOGLE_CLOUD_PROJECT=your-project-id
+GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json
+
+# Firebase
+FIREBASE_PROJECT_ID=your-project-id
+
+# OpenAI (for LangExtract)
+OPENAI_API_KEY=sk-...
+
+# App
+APP_ENV=development
+LOG_LEVEL=INFO
+```
+
+## Deployment
+
+### GCP Cloud Run
+
+```bash
+gcloud builds submit --config cloudbuild.yaml
+gcloud run deploy sales-contract-extractor --image gcr.io/PROJECT_ID/sales-contract-extractor
+```
+
+## API Endpoints
+
+- `GET /health` - Health check
+- `POST /api/extract` - Upload and extract contract
+- `GET /api/contracts/{id}` - Retrieve extracted contract
+- `POST /api/contracts/{id}/verify` - Submit verification
+
+## License
+
+MIT

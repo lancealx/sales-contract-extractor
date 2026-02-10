@@ -1,4 +1,7 @@
-module.exports = {
+import forms from '@tailwindcss/forms'
+
+/** @type {import('tailwindcss').Config} */
+export default {
   content: [
     "./src/**/*.{js,jsx,ts,tsx}",
   ],
@@ -6,6 +9,6 @@ module.exports = {
     extend: {},
   },
   plugins: [
-    require('@tailwindcss/forms'),
+    forms,
   ],
 }
