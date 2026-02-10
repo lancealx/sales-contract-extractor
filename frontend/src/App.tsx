@@ -15,6 +15,7 @@ function App() {
           <Route path="/upload" element={<UploadPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/documents/:id" element={<DocumentDetailPage />} />
+          <Route path="/documents/:id/status" element={<DocumentDetailPage />} />
           <Route path="/documents/:id/review" element={<ReviewPage />} />
         </Routes>
       </Layout>
