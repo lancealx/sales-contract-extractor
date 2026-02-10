@@ -64,4 +64,28 @@ Started: 2026-02-09
   - datetime.utcnow() is deprecated in Python 3.12+, should migrate to datetime.now(timezone.UTC) in future
   - Firestore queries return generators, use list() to consume
   - Pydantic ConfigDict(populate_by_name=True) needed for Firestore field compatibility
+
+---
+
+## 2026-02-10 06:47 - US-003: Document upload API endpoint
+- **What was implemented:**
+  - POST /api/v1/documents endpoint for multipart PDF uploads
+  - File validation: content-type must be application/pdf, max 50MB size
+  - File saved to /tmp/uploads/{document_id}/ with unique UUID
+  - Document record created in Firestore with status 'pending'
+  - Response includes document_id, filename, status, upload_timestamp, file_size
+  - Added DocumentStatus.PENDING to the enum
+  - Cleanup of temp files if Firestore save fails
+  - 12 comprehensive tests covering success, validation errors, edge cases
+- **Files changed:**
+  - backend/src/api/__init__.py (new)
+  - backend/src/api/documents.py (new, 148 lines)
+  - backend/src/main.py (added documents router)
+  - backend/src/models/document.py (added PENDING status)
+  - backend/tests/test_document_upload.py (new, 307 lines)
+- **Learnings:**
+  - FastAPI dependency_overrides is the cleanest way to mock dependencies in tests
+  - Use HTTP_413_CONTENT_TOO_LARGE instead of deprecated HTTP_413_REQUEST_ENTITY_TOO_LARGE
+  - DocumentStatus enum needs explicit values for type safety
+  - Use datetime.now(timezone.utc) instead of deprecated utcnow()
 ---

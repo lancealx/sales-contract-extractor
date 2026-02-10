@@ -1,79 +1,140 @@
-import pytesseract
+"""OCR processor for extracting text with bounding boxes from PDFs and images."""
+import pytesseract  # type: ignore[import-untyped]
 from pdf2image import convert_from_bytes
 from PIL import Image
-import io
-import cv2
-import numpy as np
-from typing import Optional
+from typing import List
 import structlog
+
+from src.models.document import OCRBlock, OCRPage, OCROutput, BoundingBox
 
 logger = structlog.get_logger()
 
+
 class OCRProcessor:
-    def __init__(self, tesseract_cmd: str = "tesseract"):
+    """Process PDFs and images using Tesseract OCR with bounding box extraction."""
+    
+    def __init__(self, tesseract_cmd: str = "tesseract", dpi: int = 300):
+        """Initialize OCR processor.
+        
+        Args:
+            tesseract_cmd: Path to tesseract executable
+            dpi: DPI for PDF to image conversion
+        """
         pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+        self.dpi = dpi
     
-    async def process(self, file_contents: bytes, filename: str) -> str:
+    async def process_pdf(self, pdf_bytes: bytes, document_id: str) -> OCROutput:
+        """Process a PDF file and extract text with bounding boxes.
+        
+        Args:
+            pdf_bytes: Raw PDF file contents
+            document_id: Document ID for reference
+            
+        Returns:
+            OCROutput with extracted text and bounding boxes per page
         """
-        Process a file (PDF or image) and extract text using OCR.
-        """
-        if filename.lower().endswith('.pdf'):
-            return await self._process_pdf(file_contents)
-        else:
-            return await self._process_image(file_contents)
-    
-    async def _process_pdf(self, pdf_bytes: bytes) -> str:
-        """Convert PDF to images and OCR each page."""
-        logger.info("processing_pdf", pages=0)
+        logger.info("ocr_processing_started", document_id=document_id)
         
-        images = convert_from_bytes(pdf_bytes, dpi=300)
-        all_text = []
+        # Convert PDF to images
+        images = convert_from_bytes(pdf_bytes, dpi=self.dpi)
+        logger.info("pdf_converted_to_images", document_id=document_id, page_count=len(images))
         
-        for i, image in enumerate(images):
-            logger.info("processing_page", page=i+1, total=len(images))
-            text = self._ocr_image(image)
-            all_text.append(f"--- Page {i+1} ---\n{text}")
+        pages: List[OCRPage] = []
         
-        return "\n\n".join(all_text)
-    
-    async def _process_image(self, image_bytes: bytes) -> str:
-        """Process a single image file."""
-        image = Image.open(io.BytesIO(image_bytes))
-        return self._ocr_image(image)
-    
-    def _ocr_image(self, image: Image.Image) -> str:
-        """
-        Perform OCR on an image with preprocessing for better accuracy.
-        """
-        # Convert PIL to OpenCV format
-        img_array = np.array(image)
+        for page_num, image in enumerate(images, start=1):
+            logger.info("processing_page", document_id=document_id, page=page_num, total=len(images))
+            page = self._process_page(image, page_num)
+            pages.append(page)
         
-        # Preprocess image
-        processed = self._preprocess(img_array)
-        
-        # Run OCR
-        text = pytesseract.image_to_string(processed)
-        
-        return text.strip()
-    
-    def _preprocess(self, img: np.ndarray) -> np.ndarray:
-        """
-        Preprocess image for better OCR results.
-        """
-        # Convert to grayscale if needed
-        if len(img.shape) == 3:
-            gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
-        else:
-            gray = img
-        
-        # Denoise
-        denoised = cv2.fastNlMeansDenoising(gray)
-        
-        # Apply adaptive thresholding
-        binary = cv2.adaptiveThreshold(
-            denoised, 255, 
-            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-            cv2.THRESH_BINARY, 11, 2
+        output = OCROutput(
+            document_id=document_id,
+            pages=pages,
+            total_pages=len(pages),
         )
         
-        return binary
+        logger.info("ocr_processing_complete", document_id=document_id, total_pages=len(pages))
+        return output
+    
+    def _process_page(self, image: Image.Image, page_number: int) -> OCRPage:
+        """Process a single page/image and extract text blocks with bounding boxes.
+        
+        Args:
+            image: PIL Image
+            page_number: Page number (1-indexed)
+            
+        Returns:
+            OCRPage with extracted blocks
+        """
+        width, height = image.size
+        
+        # Use image_to_data to get text with bounding boxes
+        data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+        
+        blocks: List[OCRBlock] = []
+        
+        # Process each text element
+        for i in range(len(data["text"])):
+            text = data["text"][i].strip()
+            conf = int(data["conf"][i])
+            
+            # Skip empty text and low confidence items
+            if not text or conf < 0:
+                continue
+            
+            # Create bounding box
+            bbox = BoundingBox(
+                x=float(data["left"][i]),
+                y=float(data["top"][i]),
+                width=float(data["width"][i]),
+                height=float(data["height"][i]),
+            )
+            
+            block = OCRBlock(
+                text=text,
+                bbox=bbox,
+                confidence=float(conf),
+            )
+            blocks.append(block)
+        
+        return OCRPage(
+            page_number=page_number,
+            width=width,
+            height=height,
+            blocks=blocks,
+        )
+    
+    def get_full_text(self, ocr_output: OCROutput) -> str:
+        """Get full text from OCR output as a single string.
+        
+        Args:
+            ocr_output: OCR output to convert
+            
+        Returns:
+            Full text content
+        """
+        lines: List[str] = []
+        
+        for page in ocr_output.pages:
+            lines.append(f"--- Page {page.page_number} ---")
+            # Group blocks by approximate line (using y-coordinate)
+            sorted_blocks = sorted(page.blocks, key=lambda b: (b.bbox.y, b.bbox.x))
+            
+            current_line: List[str] = []
+            current_y: float = -1
+            line_threshold: float = 10.0  # Pixels difference to consider same line
+            
+            for block in sorted_blocks:
+                if current_y < 0 or abs(block.bbox.y - current_y) < line_threshold:
+                    current_line.append(block.text)
+                    current_y = block.bbox.y
+                else:
+                    lines.append(" ".join(current_line))
+                    current_line = [block.text]
+                    current_y = block.bbox.y
+            
+            if current_line:
+                lines.append(" ".join(current_line))
+            
+            lines.append("")
+        
+        return "\n".join(lines)

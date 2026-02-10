@@ -17,6 +17,9 @@ from src.models.document import (
     ExtractionField,
     BoundingBox,
     DocumentWithExtraction,
+    OCRBlock,
+    OCRPage,
+    OCROutput,
 )
 
 __all__ = [
@@ -37,4 +40,8 @@ __all__ = [
     "ExtractionField",
     "BoundingBox",
     "DocumentWithExtraction",
+    # OCR models
+    "OCRBlock",
+    "OCRPage",
+    "OCROutput",
 ]

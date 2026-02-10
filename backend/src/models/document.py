@@ -10,6 +10,7 @@ class DocumentStatus(str, Enum):
     PENDING = "pending"
     UPLOADED = "uploaded"
     PROCESSING = "processing"
+    OCR_COMPLETE = "ocr_complete"
     EXTRACTED = "extracted"
     FAILED = "failed"
 
@@ -188,3 +189,56 @@ class DocumentWithExtraction(BaseModel):
     document: Document
     extraction: Optional[Extraction] = None
     fields: List[ExtractionField] = Field(default_factory=list)
+
+
+class OCRBlock(BaseModel):
+    """A single text block extracted via OCR with bounding box."""
+    model_config = ConfigDict(populate_by_name=True)
+    
+    text: str = Field(description="Extracted text content")
+    bbox: BoundingBox = Field(description="Bounding box coordinates")
+    confidence: float = Field(description="OCR confidence score (0-100)", ge=0.0, le=100.0)
+
+
+class OCRPage(BaseModel):
+    """OCR results for a single page."""
+    model_config = ConfigDict(populate_by_name=True)
+    
+    page_number: int = Field(description="Page number (1-indexed)", ge=1)
+    width: int = Field(description="Page width in pixels")
+    height: int = Field(description="Page height in pixels")
+    blocks: List[OCRBlock] = Field(default_factory=list, description="Text blocks on this page")
+
+
+class OCROutput(BaseModel):
+    """Complete OCR output for a document."""
+    model_config = ConfigDict(populate_by_name=True)
+    
+    document_id: str = Field(description="Reference to the parent document")
+    pages: List[OCRPage] = Field(default_factory=list, description="OCR results per page")
+    total_pages: int = Field(description="Total number of pages processed")
+    processed_at: datetime = Field(default_factory=lambda: datetime.now(datetime.now().astimezone().tzinfo), description="OCR processing timestamp")
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        return {
+            "document_id": self.document_id,
+            "total_pages": self.total_pages,
+            "processed_at": self.processed_at.isoformat(),
+            "pages": [
+                {
+                    "page_number": page.page_number,
+                    "width": page.width,
+                    "height": page.height,
+                    "blocks": [
+                        {
+                            "text": block.text,
+                            "confidence": block.confidence,
+                            "bbox": block.bbox.to_dict(),
+                        }
+                        for block in page.blocks
+                    ],
+                }
+                for page in self.pages
+            ],
+        }
