@@ -1,33 +1,24 @@
-import { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import UploadView from './components/UploadView';
-import ReviewView from './components/ReviewView';
-import { ExtractionResult } from './types/contract';
+import { Routes, Route } from 'react-router-dom';
+import Layout from './components/Layout';
+import ErrorBoundary from './components/ErrorBoundary';
+import UploadPage from './pages/UploadPage';
+import DocumentsPage from './pages/DocumentsPage';
+import DocumentDetailPage from './pages/DocumentDetailPage';
+import ReviewPage from './pages/ReviewPage';
 
 function App() {
-  const [extractionResult, setExtractionResult] = useState<ExtractionResult | null>(null);
-
   return (
-    <Router>
-      <div className="min-h-screen bg-gray-50">
-        <header className="bg-blue-600 text-white py-4 px-6 shadow">
-          <h1 className="text-2xl font-bold">Sales Contract Extractor</h1>
-        </header>
-        
-        <main className="container mx-auto py-8 px-4">
-          <Routes>
-            <Route 
-              path="/" 
-              element={<UploadView onExtracted={setExtractionResult} />} 
-            />
-            <Route 
-              path="/review/:contractId" 
-              element={<ReviewView result={extractionResult} />} 
-            />
-          </Routes>
-        </main>
-      </div>
-    </Router>
+    <ErrorBoundary>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<UploadPage />} />
+          <Route path="/upload" element={<UploadPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/documents/:id" element={<DocumentDetailPage />} />
+          <Route path="/documents/:id/review" element={<ReviewPage />} />
+        </Routes>
+      </Layout>
+    </ErrorBoundary>
   );
 }
 

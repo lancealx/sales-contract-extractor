@@ -202,6 +202,30 @@ Started: 2026-02-09
 
 ---
 
+## 2026-02-10 11:32 - US-008: Extraction update and correction API endpoints
+- **What was implemented:**
+  - PATCH /api/v1/extractions/{extraction_id}/fields/{field_name} endpoint
+  - PATCH /api/v1/extractions/{extraction_id}/fields/batch for batch updates
+  - Field update supports: value, is_verified, corrected_by, corrected_at, notes
+  - Audit trail tracks original_value vs corrected_value
+  - Validation prevents empty values for required fields (purchase_price, buyer_name, seller_name, address)
+  - Fixed route ordering: batch endpoint must be defined before single field endpoint
+  - Fixed type: ignore comments for langextract imports (import-not-found)
+- **Files changed:**
+  - backend/src/api/extractions.py (new, 173 lines)
+  - backend/tests/test_extraction_updates.py (new, 24 tests)
+  - backend/src/db/firestore_client.py (added update_extraction_field_correction, batch_update_extraction_fields)
+  - backend/src/models/document.py (added original_value, corrected_by, corrected_at, correction_notes)
+  - backend/src/main.py (added extractions router)
+  - backend/src/extractor/contract_extractor.py (fixed type: ignore)
+  - backend/src/extractor/service.py (fixed type: ignore)
+- **Learnings:**
+  - FastAPI routes are matched in order of definition - batch endpoints must come before path param routes
+  - mypy type: ignore comments must use the correct error code (import-not-found vs import-untyped)
+  - The firestore client already had the correction methods needed, just needed API endpoints
+
+---
+
 ## 2026-02-10 09:42 - US-007: Document list and detail API endpoints
 - **What was implemented:**
   - GET /api/v1/documents endpoint with pagination and status filtering
@@ -230,4 +254,42 @@ Started: 2026-02-09
   - Pagination pattern: validate params, calculate offset, get count, get items, return structured response
   - Returning pending status with empty fields is cleaner than 404 for extraction not ready yet
 
+---
+
+## 2026-02-10 11:42 - US-009: React frontend project setup and routing
+- **What was implemented:**
+  - React Router configured with routes: /, /upload, /documents, /documents/:id, /documents/:id/review
+  - Layout component with header navigation linking between Upload and Documents pages
+  - API client module with axios instance, interceptors for error handling, and typed API methods
+  - Error boundary component to catch and display API/runtime errors with reload/home options
+  - Environment variable VITE_API_BASE_URL for API configuration
+  - Skeleton loaders for all pages (DocumentListSkeleton, DocumentDetailSkeleton, UploadSkeleton, ReviewSkeleton)
+  - Page components:
+    - UploadPage: File upload with drag-drop, progress indicator, upload completion navigation
+    - DocumentsPage: Paginated document list with status badges and filtering
+    - DocumentDetailPage: Document metadata, processing status, extraction summary
+    - ReviewPage: Field-by-field extraction review with verification and editing
+  - Vite environment type definitions in vite-env.d.ts
+  - Tests for routing, layout, error boundary, and API client (30 tests total)
+- **Files changed:**
+  - frontend/src/App.tsx (refactored with Layout and Routes)
+  - frontend/src/components/Layout.tsx (new)
+  - frontend/src/components/ErrorBoundary.tsx (new)
+  - frontend/src/components/Skeleton.tsx (new)
+  - frontend/src/lib/api.ts (new, API client with axios)
+  - frontend/src/pages/UploadPage.tsx (new)
+  - frontend/src/pages/DocumentsPage.tsx (new)
+  - frontend/src/pages/DocumentDetailPage.tsx (new)
+  - frontend/src/pages/ReviewPage.tsx (new)
+  - frontend/src/vite-env.d.ts (new)
+  - frontend/src/test/routing.test.tsx (new)
+  - frontend/src/test/error-boundary.test.tsx (new)
+  - frontend/src/test/api.test.ts (new)
+  - .env.example (added VITE_API_BASE_URL)
+- **Learnings:**
+  - React Router v6 future flags can be configured in vite.config.ts to suppress warnings
+  - Axios interceptors provide centralized request/response handling and error logging
+  - Error boundaries in React must be class components (no hooks support)
+  - Vite requires vite-env.d.ts for ImportMetaEnv type definitions
+  - Heroicons React package provides consistent iconography
 ---
