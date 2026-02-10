@@ -12,6 +12,9 @@ Started: 2026-02-09
 - Firestore models use Pydantic with `ConfigDict(populate_by_name=True)`
 - Firestore client supports emulator mode via FIRESTORE_EMULATOR_HOST env var
 - datetime.utcnow() is deprecated, migrate to datetime.now(timezone.UTC) when possible
+- pytesseract.image_to_data() provides bounding boxes and confidence scores
+- OCR results saved as JSON with document_id for retrieval
+- Mock external libraries (pytesseract, pdf2image) for fast unit tests
 
 ---
 
@@ -88,4 +91,29 @@ Started: 2026-02-09
   - Use HTTP_413_CONTENT_TOO_LARGE instead of deprecated HTTP_413_REQUEST_ENTITY_TOO_LARGE
   - DocumentStatus enum needs explicit values for type safety
   - Use datetime.now(timezone.utc) instead of deprecated utcnow()
+
+---
+
+## 2026-02-10 07:08 - US-004: Tesseract OCR pipeline for PDF to text
+- **What was implemented:**
+  - Added OCR_COMPLETE status to DocumentStatus enum
+  - Created OCR data models: OCRBlock, OCRPage, OCROutput with bounding box support
+  - Refactored OCRProcessor to use pytesseract image_to_data for bbox extraction
+  - Created OCRService for document processing with persistence and status updates
+  - OCR results saved as JSON with document_id, pages, text blocks, bbox, confidence
+  - Document status updated to 'ocr_complete' after OCR processing
+  - Added 21 comprehensive tests covering processor, service, and models
+- **Files changed:**
+  - backend/src/models/document.py (added OCR models, OCR_COMPLETE status)
+  - backend/src/models/__init__.py (exported OCR models)
+  - backend/src/ocr/processor.py (refactored for bbox extraction)
+  - backend/src/ocr/service.py (new)
+  - backend/src/ocr/__init__.py (updated exports)
+  - backend/tests/test_ocr_pipeline.py (new, 21 tests)
+- **Learnings:**
+  - pytesseract.image_to_data() provides bounding boxes and confidence scores
+  - OCR results should be saved with document_id for retrieval
+  - Mocking external libraries (pytesseract, pdf2image) allows fast unit tests
+  - Type: ignore comments needed for libraries without type stubs
+
 ---
