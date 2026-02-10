@@ -49,4 +49,52 @@
   - Service account needs roles/datastore.user for Firestore access, not firestore-specific roles
   - Use --set-secrets flag in gcloud run deploy for secret environment variables
 
+## 2026-02-10 15:07 - US-020: Frontend build and integration tests
+- **What was implemented:**
+  - Production build configuration:
+    - Updated vite.config.ts with environment-based API URL loading
+    - Added code splitting for vendor bundles (react, pdf, ui)
+    - Configured sourcemaps and asset optimization
+    - Created .env.development and .env.production.example files
+  - Integration tests for full upload-to-review workflow:
+    - upload-to-list.test.tsx: Tests document upload API, list fetching, filtering, error handling
+    - review-and-export.test.tsx: Tests field editing, verification, batch updates, exports
+    - full-workflow.test.tsx: End-to-end workflow testing, state transitions, error recovery
+  - Playwright E2E tests:
+    - playwright.config.ts: Multi-browser testing (Chrome, Firefox, Safari, mobile)
+    - upload.spec.ts: File upload, validation, drag-and-drop
+    - documents.spec.ts: Document list, filtering, navigation
+    - review.spec.ts: Field editing, verification, export buttons
+    - critical-paths.spec.ts: Complete user journeys, responsive design, accessibility
+  - Firebase Hosting configuration:
+    - firebase.json: SPA routing, caching headers, security rules
+    - HOSTING.md: Setup and deployment documentation
+  - GitHub Actions workflow updates (.github/workflows/ci.yml):
+    - Separate jobs for backend tests, frontend tests, build, e2e tests
+    - Frontend build job with artifact upload
+    - E2E test job with Playwright and coverage reporting
+    - Firebase Hosting deployment on main branch pushes
+  - Package.json updates:
+    - Added @playwright/test dependency
+    - Added test scripts: test:integration, test:e2e, test:e2e:ui, deploy:firebase
+- **Files changed:**
+  - frontend/vite.config.ts (updated for production, code splitting)
+  - frontend/package.json (added scripts and Playwright)
+  - frontend/.env.development (new)
+  - frontend/.env.production.example (new)
+  - frontend/src/test/setup.ts (updated with mocks)
+  - frontend/src/test/integration/*.test.tsx (new, 3 integration test files)
+  - frontend/e2e/*.spec.ts (new, 4 E2E test files)
+  - frontend/playwright.config.ts (new)
+  - frontend/firebase.json (new)
+  - frontend/HOSTING.md (new)
+  - .github/workflows/ci.yml (updated with build, e2e, deploy jobs)
+- **Learnings:**
+  - Vite's manualChunks option creates efficient vendor bundles
+  - Playwright supports multiple browsers and mobile viewports out of the box
+  - Firebase Hosting handles SPA routing via rewrite rules to index.html
+  - GitHub Actions artifact upload/download enables job-to-job file passing
+  - Integration tests at the API layer are more reliable than full component tests
+  - Environment variables in Vite must be prefixed with VITE_ to be exposed to client
+
 ---
