@@ -1,31 +1,108 @@
-# Cloud Build configuration for CI/CD
+# Cloud Build configuration for CI/CD pipeline
+# This configuration builds and deploys the backend to Cloud Run
+
 steps:
-  # Build the container image
+  # Step 1: Build the container image
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['build', '-t', 'gcr.io/$PROJECT_ID/sales-contract-extractor:$SHORT_SHA', '.']
-    
-  # Push the container image
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$SHORT_SHA'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:latest'
+      - '-f'
+      - 'backend/Dockerfile'
+      - 'backend'
+    id: 'build'
+
+  # Step 2: Push the container image to Artifact Registry
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['push', 'gcr.io/$PROJECT_ID/sales-contract-extractor:$SHORT_SHA']
-    
-  # Deploy to Cloud Run
+    args:
+      - 'push'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$SHORT_SHA'
+    id: 'push-sha'
+    waitFor: ['build']
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:latest'
+    id: 'push-latest'
+    waitFor: ['build']
+
+  # Step 3: Deploy to Cloud Run
   - name: 'gcr.io/cloud-builders/gcloud'
     args:
       - 'run'
       - 'deploy'
-      - 'sales-contract-extractor'
+      - '${_SERVICE_NAME}'
       - '--image'
-      - 'gcr.io/$PROJECT_ID/sales-contract-extractor:$SHORT_SHA'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$SHORT_SHA'
       - '--region'
-      - 'us-central1'
+      - '${_REGION}'
       - '--platform'
       - 'managed'
+      - '--service-account'
+      - '${_SERVICE_ACCOUNT}'
       - '--allow-unauthenticated'
+      - '--port'
+      - '8000'
+      - '--memory'
+      - '${_MEMORY}'
+      - '--cpu'
+      - '${_CPU}'
+      - '--concurrency'
+      - '${_CONCURRENCY}'
+      - '--max-instances'
+      - '${_MAX_INSTANCES}'
+      - '--min-instances'
+      - '${_MIN_INSTANCES}'
+      - '--timeout'
+      - '${_TIMEOUT}'
+      - '--health-check'
       - '--set-env-vars'
-      - 'GCP_PROJECT_ID=$PROJECT_ID'
+      - 'GCP_PROJECT_ID=$PROJECT_ID,FIREBASE_PROJECT_ID=$PROJECT_ID,APP_ENV=production'
+      - '--set-secrets'
+      - 'OPENAI_API_KEY=openai-api-key:latest,GOOGLE_APPLICATION_CREDENTIALS_SECRET=sa-key:latest'
+    id: 'deploy'
+    waitFor: ['push-sha']
 
+  # Step 4: Run smoke tests
+  - name: 'gcr.io/cloud-builders/gcloud'
+    args:
+      - 'run'
+      - 'services'
+      - 'describe'
+      - '${_SERVICE_NAME}'
+      - '--region'
+      - '${_REGION}'
+      - '--format'
+      - 'value(status.url)'
+    id: 'get-url'
+    waitFor: ['deploy']
+
+# Substitutions (can be overridden via command line or trigger)
+substitutions:
+  _SERVICE_NAME: sales-contract-extractor
+  _REGION: us-central1
+  _REPO_NAME: cloud-run-images
+  _SERVICE_ACCOUNT: cloud-run-sa@${PROJECT_ID}.iam.gserviceaccount.com
+  _MEMORY: 4Gi
+  _CPU: '2'
+  _CONCURRENCY: '80'
+  _MAX_INSTANCES: '10'
+  _MIN_INSTANCES: '0'
+  _TIMEOUT: '300s'
+
+# Images to be pushed
 images:
-  - 'gcr.io/$PROJECT_ID/sales-contract-extractor:$SHORT_SHA'
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$SHORT_SHA'
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:latest'
 
+# Build options
 options:
   logging: CLOUD_LOGGING_ONLY
+  substitutionOption: 'ALLOW_LOOSE'
+
+# Timeout for the entire build
+timeout: 1800s

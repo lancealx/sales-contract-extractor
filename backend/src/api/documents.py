@@ -1,4 +1,5 @@
 """API routes for document management."""
+import json
 import os
 import shutil
 import uuid
@@ -526,3 +527,213 @@ async def get_document_extraction(
         "extracted_at": extraction.extracted_at,
         "fields": field_responses,
     }
+
+
+# Export endpoints
+import csv
+import io
+from fastapi.responses import StreamingResponse
+
+
+@router.get(
+    "/{document_id}/export/json",
+    status_code=status.HTTP_200_OK,
+    summary="Export extraction as JSON",
+    description="Download the full extraction data as a JSON file with metadata, fields, source mappings, and audit trail.",
+)
+async def export_extraction_json(
+    document_id: str,
+    db: FirestoreClient = Depends(get_firestore_client),
+) -> StreamingResponse:
+    """Export extraction data as JSON file.
+    
+    Args:
+        document_id: Document ID to export
+        db: The Firestore client
+        
+    Returns:
+        JSON file download response
+        
+    Raises:
+        HTTPException: If document or extraction not found
+    """
+    # Verify document exists
+    document = db.get_document(document_id)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document not found: {document_id}",
+        )
+    
+    # Get extraction for document
+    extraction = db.get_extraction_by_document(document_id)
+    if not extraction:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No extraction found for document: {document_id}",
+        )
+    
+    # Get extraction fields
+    fields = db.list_extraction_fields(extraction.id or "")
+    
+    # Build complete export data
+    export_data = {
+        "export_metadata": {
+            "document_id": document_id,
+            "filename": document.filename,
+            "exported_at": datetime.now(timezone.utc).isoformat(),
+            "export_format": "json",
+        },
+        "document": {
+            "document_id": document_id,
+            "filename": document.filename,
+            "content_type": document.content_type,
+            "file_size": document.file_size,
+            "page_count": document.page_count,
+            "created_at": document.created_at.isoformat() if document.created_at else None,
+            "updated_at": document.updated_at.isoformat() if document.updated_at else None,
+        },
+        "extraction": {
+            "extraction_id": extraction.id,
+            "status": extraction.status,
+            "overall_confidence": extraction.overall_confidence,
+            "confidence_scores": extraction.confidence_scores,
+            "extracted_at": extraction.extracted_at.isoformat() if extraction.extracted_at else None,
+            "created_at": extraction.created_at.isoformat() if extraction.created_at else None,
+            "updated_at": extraction.updated_at.isoformat() if extraction.updated_at else None,
+        },
+        "fields": [
+            {
+                "field_name": field.field_name,
+                "field_value": field.field_value,
+                "original_value": field.original_value,
+                "confidence": field.confidence,
+                "source_page": field.source_page,
+                "source_bbox": field.source_bbox.to_dict() if field.source_bbox else None,
+                "verified": field.verified,
+                "verified_by": field.verified_by,
+                "verified_at": field.verified_at.isoformat() if field.verified_at else None,
+                "corrected_by": field.corrected_by,
+                "corrected_at": field.corrected_at.isoformat() if field.corrected_at else None,
+                "correction_notes": field.correction_notes,
+            }
+            for field in fields
+        ],
+        "audit_trail": {
+            "total_fields": len(fields),
+            "verified_fields": sum(1 for f in fields if f.verified),
+            "corrected_fields": sum(1 for f in fields if f.corrected_by),
+            "corrections": [
+                {
+                    "field_name": field.field_name,
+                    "original_value": field.original_value,
+                    "corrected_value": field.field_value,
+                    "corrected_by": field.corrected_by,
+                    "corrected_at": field.corrected_at.isoformat() if field.corrected_at else None,
+                    "notes": field.correction_notes,
+                }
+                for field in fields
+                if field.corrected_by
+            ],
+        },
+    }
+    
+    # Create JSON response
+    json_content = json.dumps(export_data, indent=2, default=str)
+    filename = f"extraction_{document_id}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
+    
+    return StreamingResponse(
+        io.BytesIO(json_content.encode('utf-8')),
+        media_type="application/json",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@router.get(
+    "/{document_id}/export/csv",
+    status_code=status.HTTP_200_OK,
+    summary="Export extraction as CSV",
+    description="Download the extraction data as a CSV file with field names as headers and values in rows.",
+)
+async def export_extraction_csv(
+    document_id: str,
+    db: FirestoreClient = Depends(get_firestore_client),
+) -> StreamingResponse:
+    """Export extraction data as CSV file.
+    
+    Args:
+        document_id: Document ID to export
+        db: The Firestore client
+        
+    Returns:
+        CSV file download response
+        
+    Raises:
+        HTTPException: If document or extraction not found
+    """
+    # Verify document exists
+    document = db.get_document(document_id)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document not found: {document_id}",
+        )
+    
+    # Get extraction for document
+    extraction = db.get_extraction_by_document(document_id)
+    if not extraction:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No extraction found for document: {document_id}",
+        )
+    
+    # Get extraction fields
+    fields = db.list_extraction_fields(extraction.id or "")
+    
+    # Sort fields by name for consistent output
+    fields_sorted = sorted(fields, key=lambda f: f.field_name)
+    
+    # Create CSV in memory
+    output = io.StringIO()
+    writer = csv.writer(output)
+    
+    # Write metadata header
+    writer.writerow(["# Document Export"])
+    writer.writerow(["# Document ID:", document_id])
+    writer.writerow(["# Filename:", document.filename])
+    writer.writerow(["# Export Date:", datetime.now(timezone.utc).isoformat()])
+    writer.writerow(["# Overall Confidence:", f"{extraction.overall_confidence:.2%}"])
+    writer.writerow([])
+    
+    # Write headers - field names
+    headers = ["field_name", "field_value", "confidence", "verified", "source_page", "corrected_by"]
+    writer.writerow(headers)
+    
+    # Write data rows
+    for field in fields_sorted:
+        writer.writerow([
+            field.field_name,
+            field.field_value,
+            f"{field.confidence:.2%}",
+            "Yes" if field.verified else "No",
+            field.source_page if field.source_page else "",
+            field.corrected_by if field.corrected_by else "",
+        ])
+    
+    writer.writerow([])
+    writer.writerow(["# Audit Trail"])
+    writer.writerow(["# Total Fields:", len(fields)])
+    writer.writerow(["# Verified Fields:", sum(1 for f in fields if f.verified)])
+    writer.writerow(["# Corrected Fields:", sum(1 for f in fields if f.corrected_by)])
+    
+    # Get CSV content
+    csv_content = output.getvalue()
+    output.close()
+    
+    filename = f"extraction_{document_id}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.csv"
+    
+    return StreamingResponse(
+        io.BytesIO(csv_content.encode('utf-8')),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )

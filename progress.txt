@@ -1,295 +1,100 @@
-# Progress Log
-Run: 688b5868-2a68-42ab-86b0-dbb425e7c625
-Task: Sales Contract Document Extraction System
-Started: 2026-02-09
 
-## Codebase Patterns
-- Backend: Python 3.11+, FastAPI, pytest for testing
-- Frontend: React 18, TypeScript, Vite, Tailwind CSS
-- Shared types in packages/types for API contracts
-- Monorepo managed with npm workspaces + Python venv
-- ESM for Node configs (postcss.config.js, tailwind.config.js)
-- Firestore models use Pydantic with `ConfigDict(populate_by_name=True)`
-- Firestore client supports emulator mode via FIRESTORE_EMULATOR_HOST env var
-- datetime.utcnow() is deprecated, migrate to datetime.now(timezone.UTC) when possible
-- pytesseract.image_to_data() provides bounding boxes and confidence scores
-- OCR results saved as JSON with document_id for retrieval
-- Mock external libraries (pytesseract, pdf2image) for fast unit tests
-- Use FastAPI BackgroundTasks for async processing
-- Patch Path.exists() in tests that check file existence
-
----
-
-## 2026-02-09 22:29 - US-001: Project scaffolding and monorepo setup
-- What was implemented:
-  - Backend pyproject.toml with FastAPI, uvicorn, pytest dependencies
-  - Converted frontend from Create React App to Vite + React 18 + TypeScript
-  - Created shared types package with Contract, Party, Property interfaces
-  - Updated root package.json with npm workspaces
-  - Added project structure validation tests (10 Python + 11 TypeScript tests)
-  - Updated README with complete setup instructions
-  - Added .env.example with all required environment variables
-  - Fixed TypeScript unused variable errors in existing components
-- Files changed:
-  - backend/pyproject.toml (new)
-  - backend/tests/test_project_structure.py (new)
-  - frontend/vite.config.ts (new)
-  - frontend/index.html (new)
-  - frontend/package.json
-  - frontend/tsconfig.json
-  - packages/types/* (new)
-  - README.md, .env.example, package.json
-- **Learnings:** 
-  - Vite requires ESM config files when package.json has "type": "module"
-  - Tests need correct relative paths from __dirname for file existence checks
-  - pyproject.toml replaces requirements.txt as modern Python packaging standard
-
----
-
-## 2026-02-10 06:37 - US-002: Firestore database schema and client setup
+## 2026-02-10 14:52 - US-019: GCP Cloud Run deployment configuration
 - **What was implemented:**
-  - Firestore collections schema for documents, extractions, extraction_fields
-  - Pydantic models with status enums (DocumentStatus, ExtractionStatus)
-  - FirestoreClient with full CRUD operations for all collections
-  - Environment-based configuration for Firebase (FIREBASE_PROJECT_ID, GOOGLE_APPLICATION_CREDENTIALS, FIRESTORE_EMULATOR_HOST)
-  - Batch operations for extraction fields
-  - Verification workflow for human review with verified_at, verified_by fields
-  - BoundingBox model for source reference highlighting
+  - Updated cloudbuild.yaml with full CI/CD pipeline:
+    - Artifact Registry for container image storage
+    - Cloud Run deployment with configurable substitutions
+    - Environment variables for GCP_PROJECT_ID, FIREBASE_PROJECT_ID, APP_ENV
+    - Secret Manager integration for OPENAI_API_KEY and service account keys
+    - Resource configuration (memory: 4Gi, CPU: 2, max instances: 10)
+  - Created GitHub Actions workflow (.github/workflows/deploy.yml):
+    - Test backend job with pytest
+    - Test frontend job with typecheck and jest
+    - Deploy job using Workload Identity Federation
+    - Smoke tests after deployment
+  - Created deployment scripts in backend/deploy/:
+    - deploy.sh: Local deployment with environment selection (dev/prod)
+    - setup-iam.sh: Creates service account with required IAM roles
+    - setup-secrets.sh: Manages secrets in Google Secret Manager
+  - Created environment configuration files:
+    - config/development.env: Development settings with min_instances=0
+    - config/production.env: Production settings with min_instances=1
+  - Updated settings.py for Cloud Run:
+    - Support for comma-separated CORS origins
+    - Secret loading from mounted files (/secrets/)
+    - Cloud Run environment detection (K_SERVICE)
+    - Port configuration from environment
+  - Added 24 comprehensive tests for deployment configuration:
+    - Settings validation (environment, CORS, GCP, OCR, API keys)
+    - Deployment script existence and permissions
+    - Cloudbuild.yaml structure validation
+    - GitHub Actions workflow validation
+    - Cloud Run resource limits and IAM configuration
 - **Files changed:**
-  - backend/src/db/__init__.py (new)
-  - backend/src/db/firestore_client.py (new, 216 lines)
-  - backend/src/models/document.py (new, 81 lines)
-  - backend/src/models/__init__.py (updated exports)
-  - backend/src/config/settings.py (updated with Firebase config)
-  - backend/tests/test_firestore_client.py (new, 24 tests)
-  - backend/tests/test_models.py (new, 20 tests)
+  - cloudbuild.yaml (updated with full deployment pipeline)
+  - .github/workflows/deploy.yml (new, GitHub Actions CI/CD)
+  - backend/deploy/deploy.sh (new, local deploy script)
+  - backend/deploy/setup-iam.sh (new, IAM setup script)
+  - backend/deploy/setup-secrets.sh (new, secrets setup script)
+  - backend/deploy/config/development.env (new)
+  - backend/deploy/config/production.env (new)
+  - backend/deploy/README.md (new, deployment documentation)
+  - backend/src/config/settings.py (updated for Cloud Run)
+  - backend/tests/test_cloud_run_deployment.py (new, 24 tests)
 - **Learnings:**
-  - Firestore client supports both emulator mode (for local dev) and production credentials
-  - Use batch operations (batch.commit()) for creating multiple extraction fields efficiently
-  - datetime.utcnow() is deprecated in Python 3.12+, should migrate to datetime.now(timezone.UTC) in future
-  - Firestore queries return generators, use list() to consume
-  - Pydantic ConfigDict(populate_by_name=True) needed for Firestore field compatibility
+  - Cloud Run uses Secret Manager by mounting secrets as files in /secrets/
+  - Artifact Registry is the modern replacement for Container Registry
+  - Workload Identity Federation is more secure than service account keys for GitHub Actions
+  - Cloudbuild substitutions use _ prefix and can be overridden at trigger time
+  - Service account needs roles/datastore.user for Firestore access, not firestore-specific roles
+  - Use --set-secrets flag in gcloud run deploy for secret environment variables
 
----
-
-## 2026-02-10 06:47 - US-003: Document upload API endpoint
+## 2026-02-10 15:07 - US-020: Frontend build and integration tests
 - **What was implemented:**
-  - POST /api/v1/documents endpoint for multipart PDF uploads
-  - File validation: content-type must be application/pdf, max 50MB size
-  - File saved to /tmp/uploads/{document_id}/ with unique UUID
-  - Document record created in Firestore with status 'pending'
-  - Response includes document_id, filename, status, upload_timestamp, file_size
-  - Added DocumentStatus.PENDING to the enum
-  - Cleanup of temp files if Firestore save fails
-  - 12 comprehensive tests covering success, validation errors, edge cases
+  - Production build configuration:
+    - Updated vite.config.ts with environment-based API URL loading
+    - Added code splitting for vendor bundles (react, pdf, ui)
+    - Configured sourcemaps and asset optimization
+    - Created .env.development and .env.production.example files
+  - Integration tests for full upload-to-review workflow:
+    - upload-to-list.test.tsx: Tests document upload API, list fetching, filtering, error handling
+    - review-and-export.test.tsx: Tests field editing, verification, batch updates, exports
+    - full-workflow.test.tsx: End-to-end workflow testing, state transitions, error recovery
+  - Playwright E2E tests:
+    - playwright.config.ts: Multi-browser testing (Chrome, Firefox, Safari, mobile)
+    - upload.spec.ts: File upload, validation, drag-and-drop
+    - documents.spec.ts: Document list, filtering, navigation
+    - review.spec.ts: Field editing, verification, export buttons
+    - critical-paths.spec.ts: Complete user journeys, responsive design, accessibility
+  - Firebase Hosting configuration:
+    - firebase.json: SPA routing, caching headers, security rules
+    - HOSTING.md: Setup and deployment documentation
+  - GitHub Actions workflow updates (.github/workflows/ci.yml):
+    - Separate jobs for backend tests, frontend tests, build, e2e tests
+    - Frontend build job with artifact upload
+    - E2E test job with Playwright and coverage reporting
+    - Firebase Hosting deployment on main branch pushes
+  - Package.json updates:
+    - Added @playwright/test dependency
+    - Added test scripts: test:integration, test:e2e, test:e2e:ui, deploy:firebase
 - **Files changed:**
-  - backend/src/api/__init__.py (new)
-  - backend/src/api/documents.py (new, 148 lines)
-  - backend/src/main.py (added documents router)
-  - backend/src/models/document.py (added PENDING status)
-  - backend/tests/test_document_upload.py (new, 307 lines)
+  - frontend/vite.config.ts (updated for production, code splitting)
+  - frontend/package.json (added scripts and Playwright)
+  - frontend/.env.development (new)
+  - frontend/.env.production.example (new)
+  - frontend/src/test/setup.ts (updated with mocks)
+  - frontend/src/test/integration/*.test.tsx (new, 3 integration test files)
+  - frontend/e2e/*.spec.ts (new, 4 E2E test files)
+  - frontend/playwright.config.ts (new)
+  - frontend/firebase.json (new)
+  - frontend/HOSTING.md (new)
+  - .github/workflows/ci.yml (updated with build, e2e, deploy jobs)
 - **Learnings:**
-  - FastAPI dependency_overrides is the cleanest way to mock dependencies in tests
-  - Use HTTP_413_CONTENT_TOO_LARGE instead of deprecated HTTP_413_REQUEST_ENTITY_TOO_LARGE
-  - DocumentStatus enum needs explicit values for type safety
-  - Use datetime.now(timezone.utc) instead of deprecated utcnow()
+  - Vite's manualChunks option creates efficient vendor bundles
+  - Playwright supports multiple browsers and mobile viewports out of the box
+  - Firebase Hosting handles SPA routing via rewrite rules to index.html
+  - GitHub Actions artifact upload/download enables job-to-job file passing
+  - Integration tests at the API layer are more reliable than full component tests
+  - Environment variables in Vite must be prefixed with VITE_ to be exposed to client
 
----
-
-## 2026-02-10 07:08 - US-004: Tesseract OCR pipeline for PDF to text
-- **What was implemented:**
-  - Added OCR_COMPLETE status to DocumentStatus enum
-  - Created OCR data models: OCRBlock, OCRPage, OCROutput with bounding box support
-  - Refactored OCRProcessor to use pytesseract image_to_data for bbox extraction
-  - Created OCRService for document processing with persistence and status updates
-  - OCR results saved as JSON with document_id, pages, text blocks, bbox, confidence
-  - Document status updated to 'ocr_complete' after OCR processing
-  - Added 21 comprehensive tests covering processor, service, and models
-- **Files changed:**
-  - backend/src/models/document.py (added OCR models, OCR_COMPLETE status)
-  - backend/src/models/__init__.py (exported OCR models)
-  - backend/src/ocr/processor.py (refactored for bbox extraction)
-  - backend/src/ocr/service.py (new)
-  - backend/src/ocr/__init__.py (updated exports)
-  - backend/tests/test_ocr_pipeline.py (new, 21 tests)
-- **Learnings:**
-  - pytesseract.image_to_data() provides bounding boxes and confidence scores
-  - OCR results should be saved with document_id for retrieval
-  - Mocking external libraries (pytesseract, pdf2image) allows fast unit tests
-  - Type: ignore comments needed for libraries without type stubs
-
----
-
-## 2026-02-10 07:17 - US-004: Fix OCRProcessor.process method (retry)
-- **What was fixed:**
-  - Added missing `process()` method to OCRProcessor that main.py was calling
-  - The method handles both PDFs and images, returns extracted text string
-  - Fixed type annotations on main.py endpoints (added return types)
-  - Fixed `file.filename` None handling with fallback to 'unknown.pdf'
-  - Added type: ignore comments for untyped third-party imports (langextract, google.cloud)
-  - Fixed `__init__` return type annotation in contract_extractor.py
-- **Files changed:**
-  - backend/src/ocr/processor.py (added process method)
-  - backend/src/main.py (fixed type annotations, None handling)
-  - backend/src/extractor/contract_extractor.py (added type: ignore, return type)
-  - backend/src/db/firestore_client.py (added type: ignore comments)
-- **Learnings:**
-  - Always verify that methods called in main.py actually exist on the class
-  - FastAPI endpoints should have explicit return type annotations
-  - UploadFile.filename can be None, needs fallback handling
-  - mypy import-untyped errors can be suppressed with # type: ignore[import-untyped]
-
----
-
-## 2026-02-10 08:27 - US-005: LangExtract integration for field extraction
-- **What was implemented:**
-  - Created ExtractionSchema with 30 real estate contract fields
-    - Party fields: buyer_name, seller_name, listing_agent_name, buyer_agent_name, title_company, lender_name
-    - Property fields: address, city, state, zip, parcel_number, legal_description
-    - Financial fields: purchase_price, earnest_money, down_payment, financing_amount, closing_costs
-    - Date fields: contract_date, closing_date, possession_date, inspection_deadline, financing_deadline
-    - Contingency fields: inspection, financing, appraisal, sale_of_home days
-    - Additional fields: property_type, financing_type, inclusions, exclusions
-  - Implemented ExtractionService with LangExtract integration
-    - Processes OCR output through LangExtract with schema-based extraction
-    - Maps extracted values to source OCR blocks for bounding box coordinates
-    - Creates Extraction and ExtractionField records in Firestore
-    - Calculates confidence scores by category (parties, property, financial, dates, contingencies)
-    - Updates document status to 'extracted' upon completion
-  - Added SourceMapping utility for coordinate mapping
-    - Builds full text index from OCR blocks with position tracking
-    - Maps extracted values back to source page/bounding boxes for verification
-    - Provides fallback to first block for unmatched values
-  - Created comprehensive test suite (31 tests, all passing)
-- **Files changed:**
-  - backend/src/extractor/schema.py (new, 30 field definitions)
-  - backend/src/extractor/service.py (new, extraction service with 160 lines)
-  - backend/src/extractor/__init__.py (updated exports)
-  - backend/src/extractor/contract_extractor.py (fixed type annotation)
-  - backend/tests/test_extraction_service.py (new, 31 tests)
-- **Learnings:**
-  - LangExtract processes OCR text and returns structured extraction matching schema
-  - Source mapping requires building a text index to map values back to OCR blocks
-  - Batch operations in Firestore for creating multiple extraction fields efficiently
-  - Confidence calculation can be done per-field and aggregated by category
-  - Fallback mechanisms needed when exact value matches fail in source mapping
-
----
-
-## 2026-02-10 08:42 - US-006: Document processing orchestration endpoint
-- **What was implemented:**
-  - Added new document statuses: PROCESSING_OCR, EXTRACTING, COMPLETED
-  - Added error_message field to Document model for storing failure details
-  - Created ProcessingService in src/services/processing.py to orchestrate the pipeline
-  - Created POST /api/v1/documents/{document_id}/process endpoint with FastAPI BackgroundTasks
-  - Created GET /api/v1/documents/{document_id}/status endpoint for polling
-  - Added update_document_fields() method to FirestoreClient for partial updates
-  - Status workflow: pending/uploaded -> processing_ocr -> ocr_complete -> extracting -> completed
-  - Errors caught and stored with 'failed' status and error_message field
-- **Files changed:**
-  - backend/src/models/document.py (new statuses, error_message field)
-  - backend/src/db/firestore_client.py (update_document_fields method)
-  - backend/src/services/processing.py (new service, 109 lines)
-  - backend/src/services/__init__.py (exports)
-  - backend/src/api/documents.py (process and status endpoints)
-  - backend/tests/test_processing_orchestration.py (18 comprehensive tests)
-- **Learnings:**
-  - FastAPI BackgroundTasks is the clean way to run async processing after returning HTTP response
-  - Use pytest.approx() or manual assertion on individual fields for datetime comparisons
-  - When mocking Path.exists(), use patch.object(Path, 'exists', return_value=True)
-  - Processing pipeline can be resumed from OCR_COMPLETE state (skip OCR, do extraction only)
-  - Always validate file existence before processing in orchestration layer
-
----
-
-## 2026-02-10 11:32 - US-008: Extraction update and correction API endpoints
-- **What was implemented:**
-  - PATCH /api/v1/extractions/{extraction_id}/fields/{field_name} endpoint
-  - PATCH /api/v1/extractions/{extraction_id}/fields/batch for batch updates
-  - Field update supports: value, is_verified, corrected_by, corrected_at, notes
-  - Audit trail tracks original_value vs corrected_value
-  - Validation prevents empty values for required fields (purchase_price, buyer_name, seller_name, address)
-  - Fixed route ordering: batch endpoint must be defined before single field endpoint
-  - Fixed type: ignore comments for langextract imports (import-not-found)
-- **Files changed:**
-  - backend/src/api/extractions.py (new, 173 lines)
-  - backend/tests/test_extraction_updates.py (new, 24 tests)
-  - backend/src/db/firestore_client.py (added update_extraction_field_correction, batch_update_extraction_fields)
-  - backend/src/models/document.py (added original_value, corrected_by, corrected_at, correction_notes)
-  - backend/src/main.py (added extractions router)
-  - backend/src/extractor/contract_extractor.py (fixed type: ignore)
-  - backend/src/extractor/service.py (fixed type: ignore)
-- **Learnings:**
-  - FastAPI routes are matched in order of definition - batch endpoints must come before path param routes
-  - mypy type: ignore comments must use the correct error code (import-not-found vs import-untyped)
-  - The firestore client already had the correction methods needed, just needed API endpoints
-
----
-
-## 2026-02-10 09:42 - US-007: Document list and detail API endpoints
-- **What was implemented:**
-  - GET /api/v1/documents endpoint with pagination and status filtering
-    - Pagination with page/page_size parameters (page >= 1, 1 <= page_size <= 100)
-    - Optional status filter via query parameter
-    - Response includes total count, current page, page size, and document items
-    - Items include document_id, filename, status, file_size, page_count, timestamps
-  - GET /api/v1/documents/{document_id} endpoint for document details
-    - Returns full document metadata including content_type, storage_path
-    - Includes error_message field for failed documents
-    - Returns 404 for non-existent document_id
-  - GET /api/v1/documents/{document_id}/extraction endpoint for extraction data
-    - Returns extraction metadata (status, overall_confidence, confidence_scores)
-    - Full list of extraction fields with value, confidence, source_page, source_bbox
-    - Verified field tracking (verified, verified_by, verified_at)
-    - Returns pending status with empty fields if no extraction exists yet
-  - Added count_documents() method to FirestoreClient for pagination total
-  - Added offset parameter to list_documents() for pagination support
-- **Files changed:**
-  - backend/src/api/documents.py (added list, detail, extraction endpoints with response models)
-  - backend/src/db/firestore_client.py (count_documents method, pagination in list_documents)
-  - backend/tests/test_document_list_detail.py (new, 17 comprehensive tests)
-- **Learnings:**
-  - Pydantic response models provide clear API documentation and validation
-  - FastAPI's Query(alias="status") allows nice query parameter names while keeping pythonic variable names
-  - Pagination pattern: validate params, calculate offset, get count, get items, return structured response
-  - Returning pending status with empty fields is cleaner than 404 for extraction not ready yet
-
----
-
-## 2026-02-10 11:42 - US-009: React frontend project setup and routing
-- **What was implemented:**
-  - React Router configured with routes: /, /upload, /documents, /documents/:id, /documents/:id/review
-  - Layout component with header navigation linking between Upload and Documents pages
-  - API client module with axios instance, interceptors for error handling, and typed API methods
-  - Error boundary component to catch and display API/runtime errors with reload/home options
-  - Environment variable VITE_API_BASE_URL for API configuration
-  - Skeleton loaders for all pages (DocumentListSkeleton, DocumentDetailSkeleton, UploadSkeleton, ReviewSkeleton)
-  - Page components:
-    - UploadPage: File upload with drag-drop, progress indicator, upload completion navigation
-    - DocumentsPage: Paginated document list with status badges and filtering
-    - DocumentDetailPage: Document metadata, processing status, extraction summary
-    - ReviewPage: Field-by-field extraction review with verification and editing
-  - Vite environment type definitions in vite-env.d.ts
-  - Tests for routing, layout, error boundary, and API client (30 tests total)
-- **Files changed:**
-  - frontend/src/App.tsx (refactored with Layout and Routes)
-  - frontend/src/components/Layout.tsx (new)
-  - frontend/src/components/ErrorBoundary.tsx (new)
-  - frontend/src/components/Skeleton.tsx (new)
-  - frontend/src/lib/api.ts (new, API client with axios)
-  - frontend/src/pages/UploadPage.tsx (new)
-  - frontend/src/pages/DocumentsPage.tsx (new)
-  - frontend/src/pages/DocumentDetailPage.tsx (new)
-  - frontend/src/pages/ReviewPage.tsx (new)
-  - frontend/src/vite-env.d.ts (new)
-  - frontend/src/test/routing.test.tsx (new)
-  - frontend/src/test/error-boundary.test.tsx (new)
-  - frontend/src/test/api.test.ts (new)
-  - .env.example (added VITE_API_BASE_URL)
-- **Learnings:**
-  - React Router v6 future flags can be configured in vite.config.ts to suppress warnings
-  - Axios interceptors provide centralized request/response handling and error logging
-  - Error boundaries in React must be class components (no hooks support)
-  - Vite requires vite-env.d.ts for ImportMetaEnv type definitions
-  - Heroicons React package provides consistent iconography
 ---

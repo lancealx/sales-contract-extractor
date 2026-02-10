@@ -8,6 +8,8 @@ import {
   CheckIcon,
   XMarkIcon,
   DocumentTextIcon,
+  CodeBracketIcon,
+  TableCellsIcon,
 } from '@heroicons/react/24/outline';
 
 interface ExtractionField {
@@ -131,6 +133,7 @@ const ReviewPage: React.FC = () => {
   const [editingField, setEditingField] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState<'json' | 'csv' | null>(null);
 
   useEffect(() => {
     const fetchExtraction = async () => {
@@ -217,6 +220,54 @@ const ReviewPage: React.FC = () => {
     return 'bg-red-100 text-red-800';
   };
 
+  const handleExportJson = async () => {
+    if (!id) return;
+    
+    setExporting('json');
+    try {
+      const response = await api.documents.exportJson(id);
+      const blob = new Blob([response.data], { type: 'application/json' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const filename = response.headers['content-disposition']?.split('filename=')[1]?.replace(/"/g, '') || `extraction_${id}.json`;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export JSON:', err);
+      setError('Failed to export JSON. Please try again.');
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    if (!id) return;
+    
+    setExporting('csv');
+    try {
+      const response = await api.documents.exportCsv(id);
+      const blob = new Blob([response.data], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const filename = response.headers['content-disposition']?.split('filename=')[1]?.replace(/"/g, '') || `extraction_${id}.csv`;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export CSV:', err);
+      setError('Failed to export CSV. Please try again.');
+    } finally {
+      setExporting(null);
+    }
+  };
+
   const getFieldByName = (name: string): ExtractionField | undefined => {
     return extraction?.fields.find((f) => f.field_name === name);
   };
@@ -284,6 +335,26 @@ const ReviewPage: React.FC = () => {
             <span className="font-medium text-green-600">{verifiedCount}</span>
             {' / '}
             <span className="font-medium">{totalFields}</span> verified
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={handleExportJson}
+              disabled={exporting !== null}
+              className="inline-flex items-center gap-2 px-3 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Export as JSON"
+            >
+              <CodeBracketIcon className="h-4 w-4" />
+              {exporting === 'json' ? 'Exporting...' : 'JSON'}
+            </button>
+            <button
+              onClick={handleExportCsv}
+              disabled={exporting !== null}
+              className="inline-flex items-center gap-2 px-3 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Export as CSV"
+            >
+              <TableCellsIcon className="h-4 w-4" />
+              {exporting === 'csv' ? 'Exporting...' : 'CSV'}
+            </button>
           </div>
           <button
             onClick={() => navigate(`/documents/${id}`)}
